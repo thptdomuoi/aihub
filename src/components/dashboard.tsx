@@ -6,6 +6,7 @@ import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/ca
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
 export default function Dashboard() {
   const [role, setRole] = useState<Role>("student");
@@ -17,10 +18,10 @@ export default function Dashboard() {
   return (
     <div className="space-y-8">
       <div className="text-center">
-        <h1 className="text-3xl font-bold font-headline tracking-tight sm:text-4xl">
+        <h1 className="text-3xl font-bold font-headline tracking-tight sm:text-4xl md:text-5xl">
           Chào mừng đến với Đỗ Mười Hub
         </h1>
-        <p className="mt-2 text-lg text-muted-foreground">
+        <p className="mt-4 max-w-2xl mx-auto text-lg text-muted-foreground">
           Cổng thông tin dành cho bạn. Hãy chọn vai trò của mình để xem thông tin cá nhân hóa.
         </p>
       </div>
@@ -31,10 +32,10 @@ export default function Dashboard() {
           onValueChange={(value) => setRole(value as Role)}
           className="w-auto"
         >
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="student">Học sinh</TabsTrigger>
-            <TabsTrigger value="teacher">Giáo viên</TabsTrigger>
-            <TabsTrigger value="parent">Phụ huynh</TabsTrigger>
+          <TabsList className="grid w-full grid-cols-3 bg-primary/10 p-1.5 h-12 rounded-full">
+            <TabsTrigger value="student" className="rounded-full !text-base data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Học sinh</TabsTrigger>
+            <TabsTrigger value="teacher" className="rounded-full !text-base data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Giáo viên</TabsTrigger>
+            <TabsTrigger value="parent" className="rounded-full !text-base data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Phụ huynh</TabsTrigger>
           </TabsList>
         </Tabs>
       </div>
@@ -51,17 +52,18 @@ export default function Dashboard() {
               transition={{ duration: 0.3, delay: index * 0.05 }}
               className="h-full"
             >
-              <Link href={card.href} className="h-full block">
-                <Card className="h-full transform transition-all duration-300 hover:shadow-xl hover:-translate-y-1">
-                  <CardHeader className="flex flex-row items-center gap-4">
-                    <div className="bg-primary/10 p-3 rounded-lg">
-                      <card.icon className="h-8 w-8 text-primary" />
+              <Link href={card.href} className="h-full block group">
+                <Card className="h-full flex flex-col justify-between overflow-hidden transform transition-all duration-300 hover:shadow-xl hover:-translate-y-1">
+                  <CardHeader>
+                    <div className="mb-4 bg-primary/10 text-primary p-3 rounded-lg w-fit">
+                      <card.icon className="h-8 w-8" />
                     </div>
-                    <div>
-                      <CardTitle className="font-headline text-lg">{card.title}</CardTitle>
-                      <CardDescription>{card.description}</CardDescription>
-                    </div>
+                    <CardTitle className="font-headline text-xl">{card.title}</CardTitle>
+                    <CardDescription>{card.description}</CardDescription>
                   </CardHeader>
+                   <div className="p-6 pt-0 flex justify-end">
+                      <ArrowRight className="h-6 w-6 text-muted-foreground transition-transform duration-300 group-hover:text-primary group-hover:translate-x-1" />
+                  </div>
                 </Card>
               </Link>
             </motion.div>
