@@ -39,6 +39,7 @@ const prompt = ai.definePrompt({
   prompt: `You are a navigation assistant for the Đỗ Mười High School website. The user will ask you to navigate them to a page, and you should respond with the relative URL of the page. Here are the available pages:
 
 - Home: /
+- Grades: /grades
 - News: /news
 - Events: /events
 - Staff Directory: /staff-directory
@@ -48,6 +49,8 @@ If the user asks a question that is not related to navigation, respond with "unk
 For example, if the user says "Take me to the news page", you should respond with "/news".
 
 If the user says "Go to the events page", you should respond with "/events".
+
+If the user says "Show my grades", you should respond with "/grades".
 
 If the user says "What is the school's address?", you should respond with "unknown".
 

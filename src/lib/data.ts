@@ -8,6 +8,7 @@ export interface DashboardCard {
   description: string;
   icon: LucideIcon;
   roles: Role[];
+  href: string;
 }
 
 export const DASHBOARD_CARDS: DashboardCard[] = [
@@ -16,54 +17,63 @@ export const DASHBOARD_CARDS: DashboardCard[] = [
     description: "Xem lịch học và thời khóa biểu của bạn.",
     icon: Calendar,
     roles: ["student"],
+    href: "#",
   },
   {
     title: "Bảng điểm",
     description: "Kiểm tra điểm số và kết quả học tập.",
     icon: GraduationCap,
     roles: ["student", "parent"],
+    href: "/grades",
   },
   {
     title: "Lịch giảng dạy",
     description: "Xem lịch dạy và các lớp phụ trách.",
     icon: Calendar,
     roles: ["teacher"],
+    href: "#",
   },
   {
     title: "Quản lý lớp học",
     description: "Công cụ quản lý thông tin học sinh và điểm số.",
     icon: Users,
     roles: ["teacher"],
+    href: "#",
   },
   {
     title: "Thông báo từ nhà trường",
     description: "Cập nhật các thông báo quan trọng cho phụ huynh.",
     icon: Newspaper,
     roles: ["parent"],
+    href: "/news",
   },
   {
     title: "Liên lạc với giáo viên",
     description: "Thông tin liên hệ của giáo viên chủ nhiệm và bộ môn.",
     icon: Users,
     roles: ["parent"],
+    href: "/staff-directory",
   },
   {
     title: "Tin tức & Sự kiện",
     description: "Cập nhật các tin tức và sự kiện mới nhất từ nhà trường.",
     icon: Newspaper,
     roles: ["all"],
+    href: "/news",
   },
   {
     title: "Danh bạ giáo viên",
     description: "Tìm kiếm thông tin liên lạc của giáo viên và nhân viên.",
     icon: Users,
     roles: ["all"],
+    href: "/staff-directory",
   },
   {
     title: "Giới thiệu về trường",
     description: "Tìm hiểu thêm về lịch sử và cơ sở vật chất của THPT Đỗ Mười.",
     icon: Landmark,
     roles: ["all"],
+    href: "#",
   },
 ];
 
@@ -237,4 +247,24 @@ export const STAFF_MEMBERS: StaffMember[] = [
     imageHint: "staff portrait",
     icon: BookOpenCheck,
   },
+];
+
+export interface StudentGrade {
+  subject: string;
+  midterm: number;
+  final: number;
+  average: number;
+}
+
+export const STUDENT_GRADES: StudentGrade[] = [
+  { subject: 'Toán', midterm: 8.5, final: 9.0, average: 8.8 },
+  { subject: 'Ngữ văn', midterm: 7.0, final: 8.0, average: 7.5 },
+  { subject: 'Tiếng Anh', midterm: 9.0, final: 9.5, average: 9.3 },
+  { subject: 'Vật lý', midterm: 8.0, final: 7.5, average: 7.8 },
+  { subject: 'Hóa học', midterm: 7.5, final: 8.5, average: 8.0 },
+  { subject: 'Sinh học', midterm: 8.0, final: 9.0, average: 8.5 },
+  { subject: 'Lịch sử', midterm: 9.0, final: 8.5, average: 8.8 },
+  { subject: 'Địa lý', midterm: 8.5, final: 8.0, average: 8.3 },
+  { subject: 'Giáo dục công dân', midterm: 9.5, final: 9.0, average: 9.3 },
+  { subject: 'Thể dục', midterm: 8.0, final: 9.0, average: 8.5 },
 ];

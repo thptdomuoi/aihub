@@ -5,6 +5,7 @@ import { DASHBOARD_CARDS, Role } from "@/lib/data";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { motion, AnimatePresence } from "framer-motion";
+import Link from "next/link";
 
 export default function Dashboard() {
   const [role, setRole] = useState<Role>("student");
@@ -48,18 +49,21 @@ export default function Dashboard() {
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.9 }}
               transition={{ duration: 0.3, delay: index * 0.05 }}
+              className="h-full"
             >
-              <Card className="h-full transform transition-all duration-300 hover:shadow-xl hover:-translate-y-1">
-                <CardHeader className="flex flex-row items-center gap-4">
-                  <div className="bg-primary/10 p-3 rounded-lg">
-                    <card.icon className="h-8 w-8 text-primary" />
-                  </div>
-                  <div>
-                    <CardTitle className="font-headline text-lg">{card.title}</CardTitle>
-                    <CardDescription>{card.description}</CardDescription>
-                  </div>
-                </CardHeader>
-              </Card>
+              <Link href={card.href} className="h-full block">
+                <Card className="h-full transform transition-all duration-300 hover:shadow-xl hover:-translate-y-1">
+                  <CardHeader className="flex flex-row items-center gap-4">
+                    <div className="bg-primary/10 p-3 rounded-lg">
+                      <card.icon className="h-8 w-8 text-primary" />
+                    </div>
+                    <div>
+                      <CardTitle className="font-headline text-lg">{card.title}</CardTitle>
+                      <CardDescription>{card.description}</CardDescription>
+                    </div>
+                  </CardHeader>
+                </Card>
+              </Link>
             </motion.div>
           ))}
         </AnimatePresence>
