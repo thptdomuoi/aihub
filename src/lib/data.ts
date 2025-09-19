@@ -1,4 +1,4 @@
-import { GraduationCap, Calendar, Users, Newspaper, Landmark, User, Mail, Phone, Building, Briefcase, BookOpenCheck } from "lucide-react";
+import { GraduationCap, Calendar, Users, Newspaper, Landmark, User, Mail, Phone, Building, Briefcase, BookOpenCheck, List } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type Role = "student" | "teacher" | "parent" | "all";
@@ -36,9 +36,9 @@ export const DASHBOARD_CARDS: DashboardCard[] = [
   {
     title: "Quản lý lớp học",
     description: "Công cụ quản lý thông tin học sinh và điểm số.",
-    icon: Users,
+    icon: List,
     roles: ["teacher"],
-    href: "#",
+    href: "/class-management",
   },
   {
     title: "Thông báo từ nhà trường",
@@ -267,4 +267,56 @@ export const STUDENT_GRADES: StudentGrade[] = [
   { subject: 'Địa lý', midterm: 8.5, final: 8.0, average: 8.3 },
   { subject: 'Giáo dục công dân', midterm: 9.5, final: 9.0, average: 9.3 },
   { subject: 'Thể dục', midterm: 8.0, final: 9.0, average: 8.5 },
+];
+
+export interface StudentInClass {
+  id: string;
+  name: string;
+  gender: 'Nam' | 'Nữ';
+  dob: string;
+  averageScore: number;
+  conduct: 'Tốt' | 'Khá' | 'Trung bình';
+}
+
+export interface ClassData {
+  id: string;
+  name: string;
+  teacher: string;
+  totalStudents: number;
+  students: StudentInClass[];
+}
+
+export const CLASSES_DATA: ClassData[] = [
+  {
+    id: 'class-12a1',
+    name: '12A1',
+    teacher: 'Nguyễn Thị Mai',
+    totalStudents: 35,
+    students: [
+      { id: 'hs-1', name: 'Nguyễn Văn A', gender: 'Nam', dob: '2007-01-15', averageScore: 8.8, conduct: 'Tốt' },
+      { id: 'hs-2', name: 'Trần Thị B', gender: 'Nữ', dob: '2007-03-22', averageScore: 9.1, conduct: 'Tốt' },
+      { id: 'hs-3', name: 'Lê Văn C', gender: 'Nam', dob: '2007-05-10', averageScore: 7.5, conduct: 'Khá' },
+      { id: 'hs-4', name: 'Phạm Thị D', gender: 'Nữ', dob: '2007-02-18', averageScore: 8.2, conduct: 'Tốt' },
+      { id: 'hs-5', name: 'Hoàng Văn E', gender: 'Nam', dob: '2007-08-30', averageScore: 6.9, conduct: 'Trung bình' },
+    ]
+  },
+  {
+    id: 'class-11b2',
+    name: '11B2',
+    teacher: 'Lê Thị Thu Hà',
+    totalStudents: 40,
+    students: [
+      { id: 'hs-6', name: 'Đỗ Thị F', gender: 'Nữ', dob: '2008-04-11', averageScore: 8.5, conduct: 'Tốt' },
+      { id: 'hs-7', name: 'Vũ Văn G', gender: 'Nam', dob: '2008-06-25', averageScore: 7.8, conduct: 'Khá' },
+    ]
+  },
+  {
+    id: 'class-10c3',
+    name: '10C3',
+    teacher: 'Phạm Minh Đức',
+    totalStudents: 38,
+    students: [
+       { id: 'hs-8', name: 'Ngô Văn H', gender: 'Nam', dob: '2009-10-01', averageScore: 9.0, conduct: 'Tốt' },
+    ]
+  }
 ];
