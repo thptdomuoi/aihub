@@ -161,7 +161,7 @@ export default function ClassManagementClient({ classes }: ClassManagementClient
                       </TableCell>
                     </TableRow>
                   ))}
-                </Body>
+                </TableBody>
               </Table>
             </CardContent>
           </Card>
