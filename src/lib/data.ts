@@ -31,7 +31,7 @@ export const DASHBOARD_CARDS: DashboardCard[] = [
     description: "Xem lịch dạy và các lớp phụ trách.",
     icon: Calendar,
     roles: ["teacher"],
-    href: "#",
+    href: "/teaching-schedule",
   },
   {
     title: "Quản lý lớp học",
@@ -320,3 +320,39 @@ export const CLASSES_DATA: ClassData[] = [
     ]
   }
 ];
+
+export interface ScheduleItem {
+  time: string;
+  class: string;
+  subject: string;
+  room: string;
+}
+
+export interface TeachingSchedule {
+  [day: string]: ScheduleItem[];
+}
+
+export const TEACHING_SCHEDULE: TeachingSchedule = {
+  "Thứ 2": [
+    { time: "7:15 - 8:00", class: "12A1", subject: "Toán", room: "A101" },
+    { time: "8:05 - 8:50", class: "12A1", subject: "Toán", room: "A101" },
+    { time: "10:00 - 10:45", class: "11B2", subject: "Văn", room: "B203" },
+  ],
+  "Thứ 3": [
+    { time: "9:05 - 9:50", class: "10C3", subject: "Lý", room: "C301" },
+    { time: "10:00 - 10:45", class: "10C3", subject: "Lý", room: "C301" },
+  ],
+  "Thứ 4": [
+    { time: "7:15 - 8:00", class: "12A1", subject: "Toán", room: "A101" },
+    { time: "10:00 - 10:45", class: "11B2", subject: "Văn", room: "B203" },
+  ],
+  "Thứ 5": [
+    { time: "8:05 - 8:50", class: "10C3", subject: "Lý", room: "C301" },
+  ],
+  "Thứ 6": [
+    { time: "7:15 - 8:00", class: "12A1", subject: "Toán", room: "A101" },
+    { time: "8:05 - 8:50", class: "11B2", subject: "Văn", room: "B203" },
+    { time: "9:05 - 9:50", class: "11B2", subject: "Văn", room: "B203" },
+  ],
+  "Thứ 7": [],
+};

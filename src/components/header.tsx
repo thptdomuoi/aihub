@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Logo } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Home, Newspaper, Calendar, Users, GraduationCap, List } from 'lucide-react';
+import { Home, Newspaper, Calendar, Users, GraduationCap, List, BookCopy } from 'lucide-react';
 
 export default function Header() {
   return (
@@ -19,6 +19,9 @@ export default function Header() {
             </Button>
              <Button variant="ghost" asChild>
                 <Link href="/grades"><GraduationCap/>Bảng điểm</Link>
+            </Button>
+            <Button variant="ghost" asChild>
+                <Link href="/teaching-schedule"><BookCopy/>Lịch giảng dạy</Link>
             </Button>
             <Button variant="ghost" asChild>
                 <Link href="/class-management"><List/>Quản lý lớp</Link>
