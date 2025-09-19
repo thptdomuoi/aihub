@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Users, BarChart, Smile, Meh, Frown, FilePenLine, Trash2 } from "lucide-react";
+import { Users, BarChart, Smile, User, FilePenLine, Trash2 } from "lucide-react";
 
 interface ClassManagementClientProps {
   classes: ClassData[];
@@ -161,7 +161,7 @@ export default function ClassManagementClient({ classes }: ClassManagementClient
                       </TableCell>
                     </TableRow>
                   ))}
-                </TableBody>
+                </Body>
               </Table>
             </CardContent>
           </Card>
