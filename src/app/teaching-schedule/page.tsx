@@ -41,34 +41,44 @@ export default function TeachingSchedulePage() {
                 <TabsContent key={day} value={day}>
                   <Card className="mt-4">
                     <CardContent className="p-0">
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead className="w-[150px]"><Clock className="inline-block mr-2 h-4 w-4" />Thời gian</TableHead>
-                            <TableHead><Users className="inline-block mr-2 h-4 w-4" />Lớp</TableHead>
-                            <TableHead><BookOpen className="inline-block mr-2 h-4 w-4" />Môn học</TableHead>
-                            <TableHead><MapPin className="inline-block mr-2 h-4 w-4" />Phòng</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {TEACHING_SCHEDULE[day].length > 0 ? (
-                            TEACHING_SCHEDULE[day].map((item, index) => (
-                              <TableRow key={index}>
-                                <TableCell className="font-medium">{item.time}</TableCell>
-                                <TableCell>{item.class}</TableCell>
-                                <TableCell>{item.subject}</TableCell>
-                                <TableCell>{item.room}</TableCell>
-                              </TableRow>
-                            ))
-                          ) : (
+                      <div className="overflow-x-auto">
+                        <Table className="min-w-full">
+                          <TableHeader>
                             <TableRow>
-                              <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
-                                Không có tiết học nào.
-                              </TableCell>
+                              <TableHead className="w-[150px]">
+                                <Clock className="inline-block mr-2 h-4 w-4 md:inline-block hidden" />Thời gian
+                              </TableHead>
+                              <TableHead>
+                                <Users className="inline-block mr-2 h-4 w-4 md:inline-block hidden" />Lớp
+                              </TableHead>
+                              <TableHead>
+                                <BookOpen className="inline-block mr-2 h-4 w-4 md:inline-block hidden" />Môn học
+                              </TableHead>
+                              <TableHead>
+                                <MapPin className="inline-block mr-2 h-4 w-4 md:inline-block hidden" />Phòng
+                              </TableHead>
                             </TableRow>
-                          )}
-                        </TableBody>
-                      </Table>
+                          </TableHeader>
+                          <TableBody>
+                            {TEACHING_SCHEDULE[day].length > 0 ? (
+                              TEACHING_SCHEDULE[day].map((item, index) => (
+                                <TableRow key={index}>
+                                  <TableCell className="font-medium">{item.time}</TableCell>
+                                  <TableCell>{item.class}</TableCell>
+                                  <TableCell>{item.subject}</TableCell>
+                                  <TableCell>{item.room}</TableCell>
+                                </TableRow>
+                              ))
+                            ) : (
+                              <TableRow>
+                                <TableCell colSpan={4} className="text-center text-muted-foreground py-8">
+                                  Không có tiết học nào.
+                                </TableCell>
+                              </TableRow>
+                            )}
+                          </TableBody>
+                        </Table>
+                      </div>
                     </CardContent>
                   </Card>
                 </TabsContent>
