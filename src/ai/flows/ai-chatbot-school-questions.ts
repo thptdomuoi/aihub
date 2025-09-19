@@ -11,7 +11,7 @@ import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const AnswerSchoolQuestionInputSchema = z.object({
-  question: z.string().describe('The question about the school.'),
+  question: z.string().describe('The question to answer.'),
 });
 export type AnswerSchoolQuestionInput = z.infer<typeof AnswerSchoolQuestionInputSchema>;
 
@@ -28,7 +28,7 @@ const prompt = ai.definePrompt({
   name: 'answerSchoolQuestionPrompt',
   input: {schema: AnswerSchoolQuestionInputSchema},
   output: {schema: AnswerSchoolQuestionOutputSchema},
-  prompt: `You are an AI chatbot for THPT Đỗ Mười. Answer the following question about the school:
+  prompt: `You are a helpful AI assistant for the THPT Đỗ Mười school website. Your primary goal is to answer questions about the school. If the question is not about the school, answer it as a general helpful assistant.
 
 Question: {{{question}}}
 
