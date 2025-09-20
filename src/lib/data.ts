@@ -1,4 +1,4 @@
-import { GraduationCap, Calendar, Users, Newspaper, Landmark, User, Mail, Phone, Building, Briefcase, BookOpenCheck, List } from "lucide-react";
+import { GraduationCap, Calendar, Users, Newspaper, Landmark, User, Mail, Phone, Building, Briefcase, BookOpenCheck, List, Bot } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type Role = "student" | "teacher" | "parent" | "all";
@@ -12,6 +12,13 @@ export interface DashboardCard {
 }
 
 export const DASHBOARD_CARDS: DashboardCard[] = [
+  {
+    title: "Trợ lý AI",
+    description: "Đặt câu hỏi và nhận câu trả lời về trường học.",
+    icon: Bot,
+    roles: ["all"],
+    href: "/chatbot",
+  },
   {
     title: "Lịch học",
     description: "Xem lịch học và thời khóa biểu của bạn.",

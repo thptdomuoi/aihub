@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Logo } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Home, Newspaper, Calendar, Users, GraduationCap, List, BookCopy } from 'lucide-react';
+import { Home, Newspaper, Calendar, Users, GraduationCap, List, BookCopy, Bot } from 'lucide-react';
 
 export default function Header() {
   return (
@@ -16,6 +16,9 @@ export default function Header() {
         <nav className="hidden md:flex items-center space-x-1 lg:space-x-2">
             <Button variant="ghost" asChild>
                 <Link href="/"><Home/>Trang chủ</Link>
+            </Button>
+             <Button variant="ghost" asChild>
+                <Link href="/chatbot"><Bot/>Trợ lý AI</Link>
             </Button>
              <Button variant="ghost" asChild>
                 <Link href="/grades"><GraduationCap/>Bảng điểm</Link>
