@@ -199,13 +199,14 @@ export default function ChatbotPage() {
     Tạo ${quizNumQuestions} câu hỏi trắc nghiệm với độ khó ${quizDifficulty}.
     You MUST wrap your entire response in a 'json' markdown code block.
     The structure MUST be a valid JSON array of objects. Each object must have "question", "options" (an array of 4 strings), "answer" (the full correct option text), and "explanation".
+    The "explanation" MUST be in Vietnamese and provide a detailed reason why the answer is correct, including relevant context, history, or knowledge.
     Example: \`\`\`json
 [
   {
     "question": "Vị vua nào đã dời đô từ Hoa Lư về thành Đại La và đổi tên thành Thăng Long?",
     "options": ["Lý Thái Tổ", "Trần Thái Tông", "Lê Lợi", "Ngô Quyền"],
     "answer": "Lý Thái Tổ",
-    "explanation": "Năm 1010, vua Lý Thái Tổ đã quyết định dời đô từ Hoa Lư (Ninh Bình) về thành Đại La và đổi tên thành Thăng Long (Hà Nội ngày nay)."
+    "explanation": "Năm 1010, vua Lý Thái Tổ, người sáng lập ra nhà Lý, đã nhận thấy thành Đại La (Hà Nội ngày nay) có vị thế 'rồng cuộn hổ ngồi', rất thuận lợi để trở thành trung tâm chính trị, kinh tế của đất nước. Vì vậy, ông đã quyết định dời đô từ Hoa Lư (Ninh Bình), một vùng đất chỉ có ý nghĩa phòng thủ quân sự, về Đại La và đổi tên thành Thăng Long với ước mong quốc gia sẽ thịnh vượng, bay lên như rồng."
   }
 ]
 \`\`\``;
