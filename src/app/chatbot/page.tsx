@@ -119,7 +119,7 @@ export default function ChatbotPage() {
         appRef.current = initializeApp(firebaseConfig);
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash-latest' });
+      const model = getGenerativeModel(ai, { model: 'gemini-2.5-flash' });
       modelRef.current = model;
       chatSessionRef.current = model.startChat();
       
