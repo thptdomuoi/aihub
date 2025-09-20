@@ -112,6 +112,29 @@ export default function ChatbotPage() {
   const appRef = useRef<FirebaseApp | null>(null);
   const markedRef = useRef<Marked | null>(null);
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  
+  const processKatex = (html: string): string => {
+    // Process display mode math $$...$$
+    html = html.replace(/\$\$([\s\S]*?)\$\$/g, (match, math) => {
+        try {
+            return katex.renderToString(math, { throwOnError: false, displayMode: true });
+        } catch (e) {
+            return match; // Return original if error
+        }
+    });
+
+    // Process inline mode math $...$
+    html = html.replace(/\$([^$]+?)\$/g, (match, math) => {
+        try {
+            return katex.renderToString(math, { throwOnError: false, displayMode: false });
+        } catch (e) {
+            return match; // Return original if error
+        }
+    });
+
+    return html;
+  };
+
 
   useEffect(() => {
     try {
@@ -141,16 +164,7 @@ export default function ChatbotPage() {
       };
       
       renderer.codespan = (code) => {
-        const codeString = String(code);
-        if (codeString.startsWith('$') && codeString.endsWith('$')) {
-            const math = codeString.substring(1, codeString.length - 1);
-             try {
-                return katex.renderToString(math, { throwOnError: false, displayMode: false });
-            } catch (e) {
-                return `<code>${codeString}</code>`
-            }
-        }
-        return `<code>${codeString}</code>`
+        return `<code>${String(code)}</code>`;
       };
 
       marked.setOptions({ renderer });
@@ -217,11 +231,12 @@ export default function ChatbotPage() {
       const responseText = result.response.text();
       
       if (markedRef.current) {
-        const html = await markedRef.current.parse(responseText);
+        let html = await markedRef.current.parse(responseText);
+        html = processKatex(html);
         const modelMessage: ChatMessage = { role: 'model', content: html };
         setChatHistory(prev => [...prev, modelMessage]);
       } else {
-        const modelMessage: ChatMessage = { role: 'model', content: responseText };
+        const modelMessage: ChatMessage = { role: 'model', content: processKatex(responseText) };
         setChatHistory(prev => [...prev, modelMessage]);
       }
       
@@ -383,7 +398,8 @@ ${basePromptTail}`;
         if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
         const result: GenerateContentResult = await modelRef.current.generateContent(lessonPrompt);
         const text = result.response.text();
-        const html = await markedRef.current?.parse(text) || text;
+        let html = await markedRef.current?.parse(text) || text;
+        html = processKatex(html);
 
         setLessonContents(prev => ({ ...prev, [step]: { isLoading: false, content: html } }));
 
@@ -475,7 +491,7 @@ ${basePromptTail}`;
                        {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
                        <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                     </div>
-                    <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: markedRef.current ? markedRef.current.parse(feedback.explanation) : feedback.explanation }} />
+                    <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: markedRef.current ? processKatex(markedRef.current.parse(feedback.explanation)) : processKatex(feedback.explanation) }} />
                     <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                        {currentQuestionIndex === quiz.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                     </Button>
