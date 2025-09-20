@@ -9,6 +9,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Terminal } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Marked } from 'marked';
+import katex from 'katex';
+
 
 // Firebase Imports
 import { initializeApp, type FirebaseApp } from 'firebase/app';
@@ -35,6 +38,7 @@ export default function ChatbotPage() {
   const [isLoading, setIsLoading] = useState(false);
   const modelRef = useRef<GenerativeModel | null>(null);
   const appRef = useRef<FirebaseApp | null>(null);
+  const markedRef = useRef<Marked | null>(null);
 
   useEffect(() => {
     try {
@@ -46,6 +50,46 @@ export default function ChatbotPage() {
       modelRef.current = getGenerativeModel(ai, { model: 'gemini-1.5-flash-latest' });
       console.log("Generative Model instance created!");
       setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy đặt câu hỏi cho tôi!' });
+      
+      const marked = new Marked();
+      const renderer = new marked.Renderer();
+
+      // Override tokenizer for inline math
+      const tokenizer = {
+        codespan(src: string) {
+          const match = src.match(/^\$+([^\$]+?)\$+/);
+          if (match) {
+            return {
+              type: 'codespan',
+              raw: match[0],
+              text: match[1].trim(),
+            };
+          }
+          return false;
+        },
+      };
+
+      marked.use({ tokenizer });
+
+      // Override renderer for code blocks and inline code
+      renderer.code = (code, lang) => {
+        if (lang === 'math') {
+          return `<p>${katex.renderToString(code, { throwOnError: false, displayMode: true })}</p>`;
+        }
+        return `<pre><code class="language-${lang}">${code}</code></pre>`;
+      };
+      
+      renderer.codespan = (code) => {
+        try {
+          return katex.renderToString(code, { throwOnError: false, displayMode: false });
+        } catch (e) {
+          return `<code>${code}</code>`
+        }
+      };
+      
+      marked.setOptions({ renderer });
+      markedRef.current = marked;
+
     } catch (e: any) {
       console.error('Lỗi khi khởi tạo AI Model:', e);
       setStatus({ type: 'error', message: `Lỗi khởi tạo AI Model: ${e.message}` });
@@ -70,7 +114,14 @@ export default function ChatbotPage() {
       const result = await modelRef.current.generateContent(prompt);
       const res = result.response;
       const text = res.text();
-      setResponse(text);
+      
+      if (markedRef.current) {
+         const html = await markedRef.current.parse(text);
+         setResponse(html);
+      } else {
+         setResponse(text);
+      }
+
       setStatus({ type: 'success', message: 'Đã nhận phản hồi từ Gemini.' });
     } catch (error: any) {
       console.error('Lỗi khi gọi Gemini API:', error);
@@ -110,7 +161,7 @@ export default function ChatbotPage() {
               <Textarea
                 id="promptInput"
                 rows={4}
-                placeholder="Ví dụ: Lịch sử của trường THPT Đỗ Mười?"
+                placeholder="Ví dụ: Lịch sử của trường THPT Đỗ Mười? hoặc hiển thị công thức E=mc^2"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 disabled={isLoading}
@@ -145,7 +196,7 @@ export default function ChatbotPage() {
             <CardHeader>
               <CardTitle>Phản hồi từ Gemini</CardTitle>
             </CardHeader>
-            <CardContent className="min-h-[120px] text-base whitespace-pre-wrap word-wrap-break-word">
+            <CardContent className="min-h-[120px] text-base prose dark:prose-invert max-w-none">
               {isLoading ? (
                  <div className="space-y-2">
                     <Skeleton className="h-4 w-full" />
@@ -153,7 +204,7 @@ export default function ChatbotPage() {
                     <Skeleton className="h-4 w-3/4" />
                 </div>
               ) : (
-                response || 'Chưa có phản hồi...'
+                response ? <div dangerouslySetInnerHTML={{ __html: response }} /> : 'Chưa có phản hồi...'
               )}
             </CardContent>
           </Card>
