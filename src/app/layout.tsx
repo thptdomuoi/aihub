@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster";
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
+import { Bot } from 'lucide-react';
 
 export const metadata: Metadata = {
   title: 'Đỗ Mười Hub',
@@ -22,6 +25,15 @@ export default function RootLayout({
       <body className="font-body antialiased">
         {children}
         <Toaster />
+        <Link href="/chatbot" passHref>
+           <Button
+            size="icon"
+            className="fixed bottom-8 right-8 h-16 w-16 rounded-full shadow-2xl z-50 transition-transform hover:scale-110"
+            aria-label="Mở Trợ lý AI"
+          >
+            <Bot className="h-8 w-8" />
+          </Button>
+        </Link>
       </body>
     </html>
   );
