@@ -164,10 +164,12 @@ export default function ChatbotPage() {
 
   const handleCreateQuiz = async () => {
     if (isLoading) return;
-    
-    const topic = prompt.trim() || "lịch sử Việt Nam";
-    const quizPrompt = `You are an expert history teacher. Create a multiple-choice quiz with 2 questions about ${topic}. 
-    You MUST wrap your entire response in a 'json' markdown code block. 
+
+    let topic = "";
+    let quizPrompt = "";
+
+    const basePromptTail = `
+    You MUST wrap your entire response in a 'json' markdown code block.
     The structure MUST be a valid JSON array of objects. Each object must have "question", "options" (an array of 4 strings), "answer" (the full correct option text), and "explanation".
     Example: \`\`\`json
 [
@@ -179,35 +181,49 @@ export default function ChatbotPage() {
   }
 ]
 \`\`\``;
-    
+
+    if (chatHistory.length > 0) {
+        topic = "nội dung cuộc trò chuyện";
+        const conversationString = chatHistory.map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`).join('\n'); // Strip HTML for the prompt
+        quizPrompt = `You are an expert in summarizing and creating educational content. Based on the following conversation, create a multiple-choice quiz with 2 questions that cover the main points of the discussion.
+Conversation History:
+---
+${conversationString}
+---
+${basePromptTail}`;
+    } else {
+        topic = prompt.trim() || "lịch sử Việt Nam";
+        quizPrompt = `You are an expert history teacher. Create a multiple-choice quiz with 2 questions about ${topic}.
+        ${basePromptTail}`;
+    }
+
     setIsLoading(true);
     setCurrentView('quiz');
     clearQuizState();
-    clearChatState();
     setStatus({ type: 'info', message: `Đang tạo bài tập về "${topic}"...` });
 
     try {
-      if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
-      const result = await modelRef.current.generateContent(quizPrompt);
-      const text = result.response.text();
+        if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
+        const result = await modelRef.current.generateContent(quizPrompt);
+        const text = result.response.text();
 
-      const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
-      const match = text.match(jsonRegex);
-      if (!match || !match[1]) {
-          throw new Error("AI không trả về định dạng JSON hợp lệ.");
-      }
-      const quizData = JSON.parse(match[1]);
-      setQuiz(quizData);
-      setCurrentQuestionIndex(0);
-      setStatus({ type: 'success', message: 'Đã tạo bài tập thành công. Hãy bắt đầu!' });
+        const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
+        const match = text.match(jsonRegex);
+        if (!match || !match[1]) {
+            throw new Error("AI không trả về định dạng JSON hợp lệ.");
+        }
+        const quizData = JSON.parse(match[1]);
+        setQuiz(quizData);
+        setCurrentQuestionIndex(0);
+        setStatus({ type: 'success', message: 'Đã tạo bài tập thành công. Hãy bắt đầu!' });
     } catch (error: any) {
-      console.error("Lỗi khi xử lý dữ liệu bài tập:", error);
-      setStatus({ type: 'error', message: `Không thể tạo bài tập: ${error.message}` });
-      setCurrentView('chat'); // Quay về màn hình chat nếu lỗi
+        console.error("Lỗi khi xử lý dữ liệu bài tập:", error);
+        setStatus({ type: 'error', message: `Không thể tạo bài tập: ${error.message}` });
+        setCurrentView('chat'); // Quay về màn hình chat nếu lỗi
     } finally {
-      setIsLoading(false);
+        setIsLoading(false);
     }
-  };
+};
 
   const handleAnswer = (option: string) => {
     if (quiz && currentQuestionIndex !== null) {
