@@ -6,16 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Marked } from 'marked';
 import katex from 'katex';
-
-
-// Firebase Imports
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel } from 'firebase/ai';
+import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession } from 'firebase/ai';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDBeliQXZDzIOyVVfnKdoKi-yTMgt33its",
@@ -27,6 +24,12 @@ const firebaseConfig = {
 };
 
 type StatusType = 'info' | 'success' | 'error';
+type ChatRole = 'user' | 'model';
+
+interface ChatMessage {
+  role: ChatRole;
+  content: string;
+}
 
 interface QuizQuestion {
   question: string;
@@ -37,131 +40,133 @@ interface QuizQuestion {
 
 export default function ChatbotPage() {
   const [prompt, setPrompt] = useState('');
-  const [response, setResponse] = useState('');
   const [status, setStatus] = useState<{ type: StatusType; message: string }>({
     type: 'info',
     message: 'Đang khởi tạo...',
   });
   const [isLoading, setIsLoading] = useState(false);
-  const modelRef = useRef<GenerativeModel | null>(null);
-  const appRef = useRef<FirebaseApp | null>(null);
-  const markedRef = useRef<Marked | null>(null);
   
-  // State cho bài tập
+  // State quản lý chung
+  const [currentView, setCurrentView] = useState<'chat' | 'quiz'>('chat');
+  
+  // State cho Chat
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
+  const chatSessionRef = useRef<ChatSession | null>(null);
+
+  // State cho Quiz
   const [quiz, setQuiz] = useState<QuizQuestion[] | null>(null);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; explanation: string } | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
 
+  const modelRef = useRef<GenerativeModel | null>(null);
+  const appRef = useRef<FirebaseApp | null>(null);
+  const markedRef = useRef<Marked | null>(null);
+  const responseEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
-      // --- Khởi tạo Firebase và Model ---
       if (!appRef.current) {
         appRef.current = initializeApp(firebaseConfig);
-        console.log('Firebase App initialized!');
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      modelRef.current = getGenerativeModel(ai, { model: 'gemini-1.5-flash-latest' });
-      console.log("Generative Model instance created!");
-      setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy đặt câu hỏi hoặc tạo bài tập!' });
+      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash-latest' });
+      modelRef.current = model;
+      chatSessionRef.current = model.startChat();
       
-      // --- Khởi tạo Marked và KaTeX ---
+      setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy bắt đầu cuộc trò chuyện hoặc tạo bài tập!' });
+      
       const marked = new Marked();
       const renderer = new marked.Renderer();
-
       renderer.code = (code, lang) => {
         if (lang === 'math') {
           try {
             return `<p>${katex.renderToString(code, { throwOnError: false, displayMode: true })}</p>`;
           } catch (e) {
-            console.error('KaTeX rendering error (display mode):', e);
             return `<pre><code>${code}</code></pre>`;
           }
         }
         return `<pre><code class="language-${lang}">${code}</code></pre>`;
       };
-      
-       renderer.codespan = (code) => {
+      renderer.codespan = (code) => {
         if (code.startsWith('$') && code.endsWith('$')) {
             const math = code.substring(1, code.length - 1);
              try {
                 return katex.renderToString(math, { throwOnError: false, displayMode: false });
             } catch (e) {
-                console.error('KaTeX rendering error (inline mode):', e);
                 return `<code>${code}</code>`
             }
         }
         return `<code>${code}</code>`
       };
-      
       marked.setOptions({ renderer });
       markedRef.current = marked;
-
     } catch (e: any) {
       console.error('Lỗi khi khởi tạo:', e);
       setStatus({ type: 'error', message: `Lỗi khởi tạo: ${e.message}` });
     }
   }, []);
 
-  const clearState = () => {
-    setResponse('');
+  useEffect(() => {
+    responseEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [chatHistory, isLoading]);
+
+
+  const clearQuizState = () => {
     setQuiz(null);
     setCurrentQuestionIndex(null);
     setScore(0);
     setFeedback(null);
     setSelectedOption(null);
+  };
+  
+  const clearChatState = () => {
+    setChatHistory([]);
+     if (modelRef.current) {
+        chatSessionRef.current = modelRef.current.startChat();
+    }
   }
 
-  const callGemini = async (currentPrompt: string) => {
-    if (!modelRef.current) {
-      setStatus({ type: 'error', message: 'Mô hình AI chưa được khởi tạo.' });
-      return null;
-    }
-    
-    setIsLoading(true);
-    clearState();
-    setStatus({ type: 'info', message: 'Đang gửi yêu cầu đến Gemini...' });
+  const handleStandardSubmit = async () => {
+    if (!prompt.trim() || isLoading) return;
 
+    setCurrentView('chat');
+    clearQuizState();
+    setIsLoading(true);
+    const userMessage: ChatMessage = { role: 'user', content: prompt };
+    setChatHistory(prev => [...prev, userMessage]);
+    setPrompt('');
+    
     try {
-      const result = await modelRef.current.generateContent(currentPrompt);
-      const res = result.response;
-      return res.text();
+      if (!chatSessionRef.current) throw new Error("Phiên chat chưa được khởi tạo.");
+      
+      const result = await chatSessionRef.current.sendMessage(prompt);
+      const responseText = result.response.text();
+      
+      if (markedRef.current) {
+        const html = await markedRef.current.parse(responseText);
+        const modelMessage: ChatMessage = { role: 'model', content: html };
+        setChatHistory(prev => [...prev, modelMessage]);
+      } else {
+        const modelMessage: ChatMessage = { role: 'model', content: responseText };
+        setChatHistory(prev => [...prev, modelMessage]);
+      }
+      
     } catch (error: any) {
       console.error('Lỗi khi gọi Gemini API:', error);
-      setResponse(`Lỗi: ${error.message}. Vui lòng kiểm tra Console (F12) để biết thêm chi tiết.`);
-      setStatus({ type: 'error', message: `Lỗi khi gọi Gemini API: ${error.message}` });
-      return null;
+      const errorMessage: ChatMessage = { role: 'model', content: `<p class="text-red-500">Lỗi: ${error.message}</p>` };
+      setChatHistory(prev => [...prev, errorMessage]);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleStandardSubmit = async () => {
-    if (!prompt.trim()) {
-      setStatus({ type: 'error', message: 'Vui lòng nhập câu hỏi của bạn.' });
-      return;
-    }
-    const text = await callGemini(prompt);
-    if (text) {
-      if (markedRef.current) {
-         try {
-            const html = await markedRef.current.parse(text);
-            setResponse(html);
-         } catch (parseError) {
-            console.error("Lỗi khi parse Markdown:", parseError);
-            setResponse(text); 
-         }
-      } else {
-         setResponse(text);
-      }
-      setStatus({ type: 'success', message: 'Đã nhận phản hồi từ Gemini.' });
-    }
-  };
-
   const handleCreateQuiz = async () => {
-    const quizPrompt = `You are an expert history teacher. Create a multiple-choice quiz with 2 questions about Vietnamese history. 
+    if (isLoading) return;
+    
+    const topic = prompt.trim() || "lịch sử Việt Nam";
+    const quizPrompt = `You are an expert history teacher. Create a multiple-choice quiz with 2 questions about ${topic}. 
     You MUST wrap your entire response in a 'json' markdown code block. 
     The structure MUST be a valid JSON array of objects. Each object must have "question", "options" (an array of 4 strings), "answer" (the full correct option text), and "explanation".
     Example: \`\`\`json
@@ -175,23 +180,32 @@ export default function ChatbotPage() {
 ]
 \`\`\``;
     
-    const text = await callGemini(quizPrompt);
-    if (text) {
-       try {
-            const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
-            const match = text.match(jsonRegex);
-            if (!match || !match[1]) {
-                throw new Error("AI không trả về định dạng JSON hợp lệ.");
-            }
-            const quizData = JSON.parse(match[1]);
-            setQuiz(quizData);
-            setCurrentQuestionIndex(0);
-            setStatus({ type: 'success', message: 'Đã tạo bài tập thành công. Hãy bắt đầu!' });
-       } catch (error: any) {
-            console.error("Lỗi khi xử lý dữ liệu bài tập:", error);
-            setResponse(text); // Hiển thị text gốc nếu không parse được
-            setStatus({ type: 'error', message: `Không thể tạo bài tập: ${error.message}` });
-       }
+    setIsLoading(true);
+    setCurrentView('quiz');
+    clearQuizState();
+    clearChatState();
+    setStatus({ type: 'info', message: `Đang tạo bài tập về "${topic}"...` });
+
+    try {
+      if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
+      const result = await modelRef.current.generateContent(quizPrompt);
+      const text = result.response.text();
+
+      const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
+      const match = text.match(jsonRegex);
+      if (!match || !match[1]) {
+          throw new Error("AI không trả về định dạng JSON hợp lệ.");
+      }
+      const quizData = JSON.parse(match[1]);
+      setQuiz(quizData);
+      setCurrentQuestionIndex(0);
+      setStatus({ type: 'success', message: 'Đã tạo bài tập thành công. Hãy bắt đầu!' });
+    } catch (error: any) {
+      console.error("Lỗi khi xử lý dữ liệu bài tập:", error);
+      setStatus({ type: 'error', message: `Không thể tạo bài tập: ${error.message}` });
+      setCurrentView('chat'); // Quay về màn hình chat nếu lỗi
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -213,7 +227,6 @@ export default function ChatbotPage() {
       setFeedback(null);
       setSelectedOption(null);
     } else {
-      // Kết thúc bài tập
       setCurrentQuestionIndex(quiz ? quiz.length : null);
     }
   };
@@ -224,61 +237,87 @@ export default function ChatbotPage() {
   };
   
   const renderQuizContent = () => {
-    if (quiz && currentQuestionIndex !== null) {
-        // Hoàn thành quiz
-        if (currentQuestionIndex >= quiz.length) {
-            return (
-                <div className="text-center space-y-4">
-                    <h3 className="text-2xl font-bold">Hoàn thành!</h3>
-                    <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {quiz.length}</span></p>
-                    <Button onClick={() => clearState()}>Làm lại từ đầu</Button>
-                </div>
-            );
-        }
+    if (!quiz || currentQuestionIndex === null) return null;
 
-        const question = quiz[currentQuestionIndex];
+    if (currentQuestionIndex >= quiz.length) {
         return (
-            <div className="space-y-4">
-                <p className="font-semibold text-lg">{currentQuestionIndex + 1}. {question.question}</p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {question.options.map((option, index) => {
-                        const isSelected = selectedOption === option;
-                        const isCorrect = question.answer === option;
-                        let buttonClass = "";
-                        if (feedback) {
-                           if (isCorrect) buttonClass = "bg-green-100 border-green-500 text-green-800 hover:bg-green-200";
-                           else if (isSelected && !isCorrect) buttonClass = "bg-red-100 border-red-500 text-red-800 hover:bg-red-200";
-                        }
-                        return (
-                            <Button 
-                                key={index} 
-                                variant="outline" 
-                                className={`h-auto text-wrap justify-start ${buttonClass}`}
-                                onClick={() => handleAnswer(option)}
-                                disabled={!!feedback}
-                            >
-                                {option}
-                            </Button>
-                        )
-                    })}
-                </div>
-                {feedback && (
-                    <div className={`p-4 rounded-md ${feedback.isCorrect ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                        <div className="flex items-center gap-2">
-                           {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
-                           <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
-                        </div>
-                        <p className="mt-2 text-sm">{feedback.explanation}</p>
-                        <Button className="mt-4 w-full" onClick={handleNextQuestion}>
-                           {currentQuestionIndex === quiz.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
-                        </Button>
-                    </div>
-                )}
+            <div className="text-center space-y-4">
+                <h3 className="text-2xl font-bold">Hoàn thành!</h3>
+                <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {quiz.length}</span></p>
+                <Button onClick={() => { clearQuizState(); setCurrentView('chat'); }}>Quay lại trò chuyện</Button>
             </div>
-        )
+        );
     }
-    return null;
-  }
+
+    const question = quiz[currentQuestionIndex];
+    return (
+        <div className="space-y-4">
+            <p className="font-semibold text-lg">{currentQuestionIndex + 1}. {question.question}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {question.options.map((option, index) => {
+                    const isSelected = selectedOption === option;
+                    const isCorrect = question.answer === option;
+                    let buttonClass = "";
+                    if (feedback) {
+                       if (isCorrect) buttonClass = "bg-green-100 border-green-500 text-green-800 hover:bg-green-200";
+                       else if (isSelected && !isCorrect) buttonClass = "bg-red-100 border-red-500 text-red-800 hover:bg-red-200";
+                    }
+                    return (
+                        <Button 
+                            key={index} 
+                            variant="outline" 
+                            className={`h-auto text-wrap justify-start ${buttonClass}`}
+                            onClick={() => handleAnswer(option)}
+                            disabled={!!feedback}
+                        >
+                            {option}
+                        </Button>
+                    )
+                })}
+            </div>
+            {feedback && (
+                <div className={`p-4 rounded-md ${feedback.isCorrect ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                    <div className="flex items-center gap-2">
+                       {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
+                       <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
+                    </div>
+                    <p className="mt-2 text-sm">{feedback.explanation}</p>
+                    <Button className="mt-4 w-full" onClick={handleNextQuestion}>
+                       {currentQuestionIndex === quiz.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
+                    </Button>
+                </div>
+            )}
+        </div>
+    );
+  };
+  
+  const renderChatContent = () => {
+    return (
+      <div className="space-y-4">
+        {chatHistory.map((msg, index) => (
+          <div key={index} className={`flex items-start gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
+            {msg.role === 'model' && <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />}
+            <div
+              className={`max-w-xl p-3 rounded-lg prose dark:prose-invert max-w-none ${
+                msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+              }`}
+              dangerouslySetInnerHTML={{ __html: msg.content }}
+            />
+            {msg.role === 'user' && <User className="h-6 w-6 text-muted-foreground flex-shrink-0 mt-1" />}
+          </div>
+        ))}
+        {isLoading && currentView === 'chat' && (
+           <div className="flex items-start gap-3">
+              <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
+              <div className="bg-muted p-3 rounded-lg">
+                <Skeleton className="h-4 w-12" />
+              </div>
+           </div>
+        )}
+        <div ref={responseEndRef} />
+      </div>
+    );
+  };
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -298,7 +337,7 @@ export default function ChatbotPage() {
           <Card className="mb-6">
             <CardHeader>
               <CardTitle>Hỏi đáp & Luyện tập</CardTitle>
-              <CardDescription>Nhập câu hỏi và nhấn gửi, hoặc nhấn nút để AI tạo bài tập trắc nghiệm cho bạn.</CardDescription>
+              <CardDescription>Nhập câu hỏi và nhấn Gửi, hoặc nhập chủ đề và nhấn "Tạo bài tập".</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Textarea
@@ -309,14 +348,20 @@ export default function ChatbotPage() {
                 onChange={(e) => setPrompt(e.target.value)}
                 disabled={isLoading}
                 className="text-base"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleStandardSubmit();
+                  }
+                }}
               />
               <div className="flex flex-col sm:flex-row gap-2">
                 <Button
                   onClick={handleStandardSubmit}
-                  disabled={isLoading}
+                  disabled={isLoading || !prompt.trim()}
                   className="w-full text-lg py-6"
                 >
-                  {isLoading ? 'Đang xử lý...' : 'Gửi câu hỏi'}
+                  {isLoading && currentView === 'chat' ? 'Đang trả lời...' : 'Gửi câu hỏi'}
                 </Button>
                  <Button
                   onClick={handleCreateQuiz}
@@ -324,7 +369,7 @@ export default function ChatbotPage() {
                   className="w-full text-lg py-6"
                    variant="secondary"
                 >
-                  {isLoading ? 'Đang xử lý...' : 'Tạo bài tập'}
+                  {isLoading && currentView === 'quiz' ? 'Đang tạo...' : 'Tạo bài tập'}
                 </Button>
               </div>
             </CardContent>
@@ -340,18 +385,19 @@ export default function ChatbotPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Phản hồi từ Gemini</CardTitle>
+              <CardTitle>
+                 {currentView === 'quiz' ? 'Bài tập trắc nghiệm' : 'Cuộc trò chuyện'}
+              </CardTitle>
             </CardHeader>
-            <CardContent className="min-h-[120px] text-base prose dark:prose-invert max-w-none">
-              {isLoading ? (
+            <CardContent className="min-h-[120px] text-base">
+              {isLoading && currentView === 'quiz' ? (
                  <div className="space-y-2">
                     <Skeleton className="h-4 w-full" />
                     <Skeleton className="h-4 w-full" />
                     <Skeleton className="h-4 w-3/4" />
                 </div>
               ) : (
-                quiz ? renderQuizContent() : 
-                (response ? <div dangerouslySetInnerHTML={{ __html: response }} /> : 'Chưa có phản hồi...')
+                currentView === 'quiz' ? renderQuizContent() : renderChatContent()
               )}
             </CardContent>
           </Card>
