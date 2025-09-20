@@ -11,9 +11,22 @@ import { BackButton } from '@/components/back-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Marked } from 'marked';
 import katex from 'katex';
+import 'katex/dist/katex.min.css';
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession } from 'firebase/ai';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+
 
 const firebaseConfig = {
   apiKey: "AIzaSyDBeliQXZDzIOyVVfnKdoKi-yTMgt33its",
@@ -26,6 +39,7 @@ const firebaseConfig = {
 
 type StatusType = 'info' | 'success' | 'error';
 type ChatRole = 'user' | 'model';
+type Difficulty = 'Dễ' | 'Trung bình' | 'Khó';
 
 interface ChatMessage {
   role: ChatRole;
@@ -57,6 +71,11 @@ export default function ChatbotPage() {
   const [score, setScore] = useState(0);
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; explanation: string } | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
+
+  // Quiz Options Modal State
+  const [isQuizOptionsModalOpen, setIsQuizOptionsModalOpen] = useState(false);
+  const [quizNumQuestions, setQuizNumQuestions] = useState<number>(3);
+  const [quizDifficulty, setQuizDifficulty] = useState<Difficulty>('Trung bình');
 
   const modelRef = useRef<GenerativeModel | null>(null);
   const appRef = useRef<FirebaseApp | null>(null);
@@ -165,14 +184,19 @@ export default function ChatbotPage() {
       setIsLoading(false);
     }
   };
+  
+  const handleOpenQuizOptions = () => {
+      if (isLoading) return;
+      setIsQuizOptionsModalOpen(true);
+  }
 
   const handleCreateQuiz = async () => {
-    if (isLoading) return;
-
+    setIsQuizOptionsModalOpen(false);
     let topic = "";
     let quizPrompt = "";
 
     const basePromptTail = `
+    Tạo ${quizNumQuestions} câu hỏi trắc nghiệm với độ khó ${quizDifficulty}.
     You MUST wrap your entire response in a 'json' markdown code block.
     The structure MUST be a valid JSON array of objects. Each object must have "question", "options" (an array of 4 strings), "answer" (the full correct option text), and "explanation".
     Example: \`\`\`json
@@ -189,7 +213,7 @@ export default function ChatbotPage() {
     if (chatHistory.length > 0) {
         topic = "nội dung cuộc trò chuyện";
         const conversationString = chatHistory.map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`).join('\n'); // Strip HTML for the prompt
-        quizPrompt = `You are an expert in summarizing and creating educational content. Based on the following conversation, create a multiple-choice quiz with 2 questions that cover the main points of the discussion.
+        quizPrompt = `You are an expert in summarizing and creating educational content. Based on the following conversation, create a multiple-choice quiz.
 Conversation History:
 ---
 ${conversationString}
@@ -197,7 +221,7 @@ ${conversationString}
 ${basePromptTail}`;
     } else {
         topic = prompt.trim() || "lịch sử Việt Nam";
-        quizPrompt = `You are an expert history teacher. Create a multiple-choice quiz with 2 questions about ${topic}.
+        quizPrompt = `You are an expert history teacher. Create a multiple-choice quiz about ${topic}.
         ${basePromptTail}`;
     }
 
@@ -318,7 +342,7 @@ ${basePromptTail}`;
           <div key={index} className={`flex items-start gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
             {msg.role === 'model' && <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />}
             <div
-              className={`max-w-xl p-3 rounded-lg prose dark:prose-invert max-w-none ${
+              className={`max-w-xl p-3 rounded-lg prose dark:prose-invert max-w-none prose-p:my-2 prose-headings:my-3 ${
                 msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
               }`}
               dangerouslySetInnerHTML={{ __html: msg.content }}
@@ -418,7 +442,7 @@ ${basePromptTail}`;
                 {isLoading && currentView === 'chat' ? 'Đang trả lời...' : 'Gửi câu hỏi'}
             </Button>
             <Button
-                onClick={handleCreateQuiz}
+                onClick={handleOpenQuizOptions}
                 disabled={isLoading}
                 className="w-full"
                 variant="secondary"
@@ -444,6 +468,57 @@ ${basePromptTail}`;
             )}
         </div>
       </main>
+
+       <Dialog open={isQuizOptionsModalOpen} onOpenChange={setIsQuizOptionsModalOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Tùy chọn bài tập</DialogTitle>
+            <DialogDescription>
+              Chọn số lượng câu hỏi và độ khó cho bài tập của bạn.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="num-questions" className="text-right">
+                Số câu hỏi
+              </Label>
+              <Input
+                id="num-questions"
+                type="number"
+                value={quizNumQuestions}
+                onChange={(e) => setQuizNumQuestions(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                className="col-span-3"
+                min="1"
+                max="10"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label className="text-right">Độ khó</Label>
+              <RadioGroup
+                value={quizDifficulty}
+                onValueChange={(value: Difficulty) => setQuizDifficulty(value)}
+                className="col-span-3 flex space-x-4"
+              >
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="Dễ" id="r1" />
+                  <Label htmlFor="r1">Dễ</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="Trung bình" id="r2" />
+                  <Label htmlFor="r2">Trung bình</Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <RadioGroupItem value="Khó" id="r3" />
+                  <Label htmlFor="r3">Khó</Label>
+                </div>
+              </RadioGroup>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button onClick={handleCreateQuiz}>Bắt đầu</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
