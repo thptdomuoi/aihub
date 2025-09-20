@@ -127,27 +127,32 @@ export default function ChatbotPage() {
       
       const marked = new Marked();
       const renderer = new marked.Renderer();
+      
       renderer.code = (code, lang) => {
+        const codeString = String(code);
         if (lang === 'math') {
           try {
-            return `<p>${katex.renderToString(code, { throwOnError: false, displayMode: true })}</p>`;
+            return `<p>${katex.renderToString(codeString, { throwOnError: false, displayMode: true })}</p>`;
           } catch (e) {
-            return `<pre><code>${code}</code></pre>`;
+            return `<pre><code>${codeString}</code></pre>`;
           }
         }
-        return `<pre><code class="language-${lang}">${code}</code></pre>`;
+        return `<pre><code class="language-${lang}">${codeString}</code></pre>`;
       };
+      
       renderer.codespan = (code) => {
-        if (code.startsWith('$') && code.endsWith('$')) {
-            const math = code.substring(1, code.length - 1);
+        const codeString = String(code);
+        if (codeString.startsWith('$') && codeString.endsWith('$')) {
+            const math = codeString.substring(1, codeString.length - 1);
              try {
                 return katex.renderToString(math, { throwOnError: false, displayMode: false });
             } catch (e) {
-                return `<code>${code}</code>`
+                return `<code>${codeString}</code>`
             }
         }
-        return `<code>${code}</code>`
+        return `<code>${codeString}</code>`
       };
+
       marked.setOptions({ renderer });
       markedRef.current = marked;
     } catch (e: any) {
