@@ -42,6 +42,7 @@ export default function ChatbotPage() {
 
   useEffect(() => {
     try {
+      // --- Khởi tạo Firebase và Model ---
       if (!appRef.current) {
         appRef.current = initializeApp(firebaseConfig);
         console.log('Firebase App initialized!');
@@ -51,48 +52,46 @@ export default function ChatbotPage() {
       console.log("Generative Model instance created!");
       setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy đặt câu hỏi cho tôi!' });
       
+      // --- Khởi tạo Marked và KaTeX ---
       const marked = new Marked();
       const renderer = new marked.Renderer();
 
-      // Override tokenizer for inline math
-      const tokenizer = {
-        codespan(src: string) {
-          const match = src.match(/^\$+([^\$]+?)\$+/);
-          if (match) {
-            return {
-              type: 'codespan',
-              raw: match[0],
-              text: match[1].trim(),
-            };
-          }
-          return false;
-        },
-      };
-
-      marked.use({ tokenizer });
-
-      // Override renderer for code blocks and inline code
+      // Ghi đè renderer cho các khối mã (để xử lý math block)
       renderer.code = (code, lang) => {
         if (lang === 'math') {
-          return `<p>${katex.renderToString(code, { throwOnError: false, displayMode: true })}</p>`;
+          try {
+            return `<p>${katex.renderToString(code, { throwOnError: false, displayMode: true })}</p>`;
+          } catch (e) {
+            console.error('KaTeX rendering error (display mode):', e);
+            return `<pre><code>${code}</code></pre>`;
+          }
         }
+        // Giữ nguyên cho các ngôn ngữ lập trình khác
         return `<pre><code class="language-${lang}">${code}</code></pre>`;
       };
       
-      renderer.codespan = (code) => {
-        try {
-          return katex.renderToString(code, { throwOnError: false, displayMode: false });
-        } catch (e) {
-          return `<code>${code}</code>`
+      // Ghi đè renderer cho mã inline (để xử lý math inline)
+       renderer.codespan = (code) => {
+        // Kiểm tra xem có phải là công thức toán học inline không ($...$)
+        if (code.startsWith('$') && code.endsWith('$')) {
+            const math = code.substring(1, code.length - 1);
+             try {
+                return katex.renderToString(math, { throwOnError: false, displayMode: false });
+            } catch (e) {
+                console.error('KaTeX rendering error (inline mode):', e);
+                return `<code>${code}</code>`
+            }
         }
+        // Mặc định là mã inline thông thường
+        return `<code>${code}</code>`
       };
       
       marked.setOptions({ renderer });
       markedRef.current = marked;
 
     } catch (e: any) {
-      console.error('Lỗi khi khởi tạo AI Model:', e);
-      setStatus({ type: 'error', message: `Lỗi khởi tạo AI Model: ${e.message}` });
+      console.error('Lỗi khi khởi tạo:', e);
+      setStatus({ type: 'error', message: `Lỗi khởi tạo: ${e.message}` });
     }
   }, []);
 
@@ -116,8 +115,14 @@ export default function ChatbotPage() {
       const text = res.text();
       
       if (markedRef.current) {
-         const html = await markedRef.current.parse(text);
-         setResponse(html);
+         // Thêm try-catch để đảm bảo quá trình parse không làm crash app
+         try {
+            const html = await markedRef.current.parse(text);
+            setResponse(html);
+         } catch (parseError) {
+            console.error("Lỗi khi parse Markdown:", parseError);
+            setResponse(text); // Nếu lỗi, hiển thị text thuần
+         }
       } else {
          setResponse(text);
       }
@@ -155,13 +160,13 @@ export default function ChatbotPage() {
           <Card className="mb-6">
             <CardHeader>
               <CardTitle>Hỏi đáp</CardTitle>
-              <CardDescription>Nhập câu hỏi của bạn vào ô bên dưới và nhấn gửi.</CardDescription>
+              <CardDescription>Nhập câu hỏi của bạn vào ô bên dưới và nhấn gửi. Để hiển thị công thức, hãy dùng cú pháp Markdown, ví dụ: $E=mc^2$ cho công thức inline.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <Textarea
                 id="promptInput"
                 rows={4}
-                placeholder="Ví dụ: Lịch sử của trường THPT Đỗ Mười? hoặc hiển thị công thức E=mc^2"
+                placeholder="Ví dụ: Lịch sử của trường THPT Đỗ Mười? hoặc 'Giải thích công thức $E=mc^2$'"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 disabled={isLoading}
