@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Clock, BookOpen, MapPin, Users } from "lucide-react";
+import { BackButton } from "@/components/back-button";
 
 export default function TeachingSchedulePage() {
   const days = Object.keys(TEACHING_SCHEDULE);
@@ -17,6 +18,7 @@ export default function TeachingSchedulePage() {
     <div className="flex flex-col min-h-screen bg-background">
       <Header />
       <main className="flex-1 container mx-auto py-8 px-4">
+        <BackButton />
         <div className="text-center mb-8">
           <h1 className="text-4xl font-bold font-headline tracking-tight">
             Lịch giảng dạy
@@ -46,16 +48,16 @@ export default function TeachingSchedulePage() {
                           <TableHeader>
                             <TableRow>
                               <TableHead className="w-[150px]">
-                                <Clock className="inline-block mr-2 h-4 w-4 md:inline-block hidden" />Thời gian
+                                <Clock className="hidden h-4 w-4 mr-2 md:inline-block" />Thời gian
                               </TableHead>
                               <TableHead>
-                                <Users className="inline-block mr-2 h-4 w-4 md:inline-block hidden" />Lớp
+                                <Users className="hidden h-4 w-4 mr-2 md:inline-block" />Lớp
                               </TableHead>
                               <TableHead>
-                                <BookOpen className="inline-block mr-2 h-4 w-4 md:inline-block hidden" />Môn học
+                                <BookOpen className="hidden h-4 w-4 mr-2 md:inline-block" />Môn học
                               </TableHead>
                               <TableHead>
-                                <MapPin className="inline-block mr-2 h-4 w-4 md:inline-block hidden" />Phòng
+                                <MapPin className="hidden h-4 w-4 mr-2 md:inline-block" />Phòng
                               </TableHead>
                             </TableRow>
                           </TableHeader>

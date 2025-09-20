@@ -4,12 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import { ArrowRight, Calendar } from "lucide-react";
+import { BackButton } from "@/components/back-button";
 
 export default function NewsPage() {
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <Header />
       <main className="flex-1 container mx-auto py-8 px-4">
+        <BackButton />
         <div className="text-center mb-8">
           <h1 className="text-4xl font-bold font-headline tracking-tight">
             Tin tức nhà trường

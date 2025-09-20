@@ -10,6 +10,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { GraduationCap } from "lucide-react";
+import { BackButton } from "@/components/back-button";
 
 export default function GradesPage() {
   const overallAverage = (
@@ -21,6 +22,7 @@ export default function GradesPage() {
     <div className="flex flex-col min-h-screen bg-background">
       <Header />
       <main className="flex-1 container mx-auto py-8 px-4">
+        <BackButton />
         <div className="text-center mb-8">
           <h1 className="text-4xl font-bold font-headline tracking-tight">
             Bảng điểm học tập

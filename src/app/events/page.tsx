@@ -3,12 +3,14 @@ import { SCHOOL_EVENTS } from "@/lib/data";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import Image from "next/image";
 import { Calendar, Clock, MapPin } from "lucide-react";
+import { BackButton } from "@/components/back-button";
 
 export default function EventsPage() {
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <Header />
       <main className="flex-1 container mx-auto py-8 px-4">
+        <BackButton />
         <div className="text-center mb-8">
           <h1 className="text-4xl font-bold font-headline tracking-tight">
             Sự kiện sắp tới
