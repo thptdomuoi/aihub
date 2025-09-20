@@ -6,13 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Marked } from 'marked';
 import katex from 'katex';
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession } from 'firebase/ai';
+import { ScrollArea } from '@/components/ui/scroll-area';
 
 const firebaseConfig = {
   apiKey: "AIzaSyDBeliQXZDzIOyVVfnKdoKi-yTMgt33its",
@@ -46,14 +47,11 @@ export default function ChatbotPage() {
   });
   const [isLoading, setIsLoading] = useState(false);
   
-  // State quản lý chung
   const [currentView, setCurrentView] = useState<'chat' | 'quiz'>('chat');
   
-  // State cho Chat
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const chatSessionRef = useRef<ChatSession | null>(null);
 
-  // State cho Quiz
   const [quiz, setQuiz] = useState<QuizQuestion[] | null>(null);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number | null>(null);
   const [score, setScore] = useState(0);
@@ -63,7 +61,7 @@ export default function ChatbotPage() {
   const modelRef = useRef<GenerativeModel | null>(null);
   const appRef = useRef<FirebaseApp | null>(null);
   const markedRef = useRef<Marked | null>(null);
-  const responseEndRef = useRef<HTMLDivElement>(null);
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -109,7 +107,12 @@ export default function ChatbotPage() {
   }, []);
 
   useEffect(() => {
-    responseEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (scrollAreaRef.current) {
+        scrollAreaRef.current.scrollTo({
+            top: scrollAreaRef.current.scrollHeight,
+            behavior: 'smooth',
+        });
+    }
   }, [chatHistory, isLoading]);
 
 
@@ -136,12 +139,13 @@ export default function ChatbotPage() {
     setIsLoading(true);
     const userMessage: ChatMessage = { role: 'user', content: prompt };
     setChatHistory(prev => [...prev, userMessage]);
+    const currentPrompt = prompt;
     setPrompt('');
     
     try {
       if (!chatSessionRef.current) throw new Error("Phiên chat chưa được khởi tạo.");
       
-      const result = await chatSessionRef.current.sendMessage(prompt);
+      const result = await chatSessionRef.current.sendMessage(currentPrompt);
       const responseText = result.response.text();
       
       if (markedRef.current) {
@@ -219,7 +223,7 @@ ${basePromptTail}`;
     } catch (error: any) {
         console.error("Lỗi khi xử lý dữ liệu bài tập:", error);
         setStatus({ type: 'error', message: `Không thể tạo bài tập: ${error.message}` });
-        setCurrentView('chat'); // Quay về màn hình chat nếu lỗi
+        setCurrentView('chat'); 
     } finally {
         setIsLoading(false);
     }
@@ -330,93 +334,114 @@ ${basePromptTail}`;
               </div>
            </div>
         )}
-        <div ref={responseEndRef} />
       </div>
     );
   };
 
-  return (
-    <div className="flex flex-col min-h-screen bg-background">
-      <Header />
-      <main className="flex-1 container mx-auto py-8 px-4">
-        <BackButton />
-        <div className="max-w-3xl mx-auto">
-          <div className="text-center mb-8">
+  const renderInitialView = () => (
+    <>
+        <div className="text-center mb-8">
             <h1 className="text-4xl font-bold font-headline tracking-tight">
               Trợ lý AI
             </h1>
             <p className="mt-2 text-lg text-muted-foreground">
               Đặt câu hỏi, tạo bài tập, và nhận câu trả lời về mọi thứ liên quan đến trường học.
             </p>
-          </div>
-
-          <Card className="mb-6">
+        </div>
+        <Card className="w-full">
             <CardHeader>
-              <CardTitle>Hỏi đáp & Luyện tập</CardTitle>
+              <CardTitle>Bắt đầu cuộc trò chuyện</CardTitle>
               <CardDescription>Nhập câu hỏi và nhấn Gửi, hoặc nhập chủ đề và nhấn "Tạo bài tập".</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <Textarea
-                id="promptInput"
-                rows={4}
-                placeholder="Ví dụ: Lịch sử của trường THPT Đỗ Mười? hoặc 'Giải thích công thức $E=mc^2$'"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                disabled={isLoading}
-                className="text-base"
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleStandardSubmit();
-                  }
-                }}
-              />
-              <div className="flex flex-col sm:flex-row gap-2">
-                <Button
-                  onClick={handleStandardSubmit}
-                  disabled={isLoading || !prompt.trim()}
-                  className="w-full text-lg py-6"
-                >
-                  {isLoading && currentView === 'chat' ? 'Đang trả lời...' : 'Gửi câu hỏi'}
-                </Button>
-                 <Button
-                  onClick={handleCreateQuiz}
-                  disabled={isLoading}
-                  className="w-full text-lg py-6"
-                   variant="secondary"
-                >
-                  {isLoading && currentView === 'quiz' ? 'Đang tạo...' : 'Tạo bài tập'}
-                </Button>
-              </div>
+            <CardContent>
+              {renderInputArea()}
             </CardContent>
-          </Card>
-
-          {status.message && (
-             <Alert variant={getStatusVariant()} className="mb-6">
+        </Card>
+        {status.message && (
+             <Alert variant={getStatusVariant()} className="mt-6">
                 <Terminal className="h-4 w-4" />
                 <AlertTitle>Trạng thái</AlertTitle>
                 <AlertDescription>{status.message}</AlertDescription>
             </Alert>
-          )}
+        )}
+    </>
+  );
 
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                 {currentView === 'quiz' ? 'Bài tập trắc nghiệm' : 'Cuộc trò chuyện'}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="min-h-[120px] text-base">
-              {isLoading && currentView === 'quiz' ? (
-                 <div className="space-y-2">
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-full" />
-                    <Skeleton className="h-4 w-3/4" />
-                </div>
-              ) : (
-                currentView === 'quiz' ? renderQuizContent() : renderChatContent()
-              )}
-            </CardContent>
-          </Card>
+  const renderChatView = () => (
+    <div className="flex flex-col h-full">
+        <div className="flex items-center justify-between border-b p-4">
+            <h2 className="text-xl font-bold">Trợ lý AI</h2>
+            <Button variant="ghost" onClick={() => { clearChatState(); clearQuizState(); }}>Cuộc trò chuyện mới</Button>
+        </div>
+        <ScrollArea className="flex-1 p-4" ref={scrollAreaRef}>
+            {currentView === 'quiz' ? renderQuizContent() : renderChatContent()}
+        </ScrollArea>
+        <div className="border-t p-4 bg-background">
+            {renderInputArea()}
+        </div>
+    </div>
+  );
+
+  const renderInputArea = () => (
+      <div className="space-y-4">
+        <div className="relative">
+          <Textarea
+              id="promptInput"
+              rows={2}
+              placeholder="Ví dụ: Lịch sử của trường THPT Đỗ Mười? hoặc 'Giải thích công thức $E=mc^2$'"
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              disabled={isLoading}
+              className="text-base pr-12"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault();
+                  handleStandardSubmit();
+                }
+              }}
+          />
+          <Button 
+            size="icon" 
+            className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8"
+            onClick={handleStandardSubmit}
+            disabled={isLoading || !prompt.trim()}
+          >
+            <Send className="h-4 w-4"/>
+          </Button>
+        </div>
+        <div className="flex flex-col sm:flex-row gap-2">
+            <Button
+                onClick={handleStandardSubmit}
+                disabled={isLoading || !prompt.trim()}
+                className="w-full"
+            >
+                {isLoading && currentView === 'chat' ? 'Đang trả lời...' : 'Gửi câu hỏi'}
+            </Button>
+            <Button
+                onClick={handleCreateQuiz}
+                disabled={isLoading}
+                className="w-full"
+                variant="secondary"
+            >
+                {isLoading && currentView === 'quiz' ? 'Đang tạo...' : 'Tạo bài tập'}
+            </Button>
+        </div>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col h-screen bg-background">
+      <Header />
+      <main className="flex-1 container mx-auto py-4 px-4 flex flex-col">
+        <BackButton />
+        <div className="flex-1 flex flex-col items-center justify-center max-w-3xl w-full mx-auto">
+            {chatHistory.length === 0 && quiz === null ? (
+                renderInitialView()
+            ) : (
+                <Card className="w-full h-full flex flex-col">
+                    {renderChatView()}
+                </Card>
+            )}
         </div>
       </main>
     </div>
