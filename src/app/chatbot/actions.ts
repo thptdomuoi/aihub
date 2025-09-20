@@ -2,15 +2,15 @@
 
 import { initializeApp } from "firebase/app";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "firebase/ai";
-import { z } from "zod";
 
 const firebaseConfig = {
-  apiKey: process.env.FIREBASE_API_KEY,
-  authDomain: process.env.FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.FIREBASE_PROJECT_ID,
-  storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.FIREBASE_APP_ID,
+  apiKey: "AIzaSyAzfGsnf-1U686Vq-2X-bLgQ9a6d444",
+  authDomain: "dev-project-1721503914849.firebaseapp.com",
+  projectId: "dev-project-1721503914849",
+  storageBucket: "dev-project-1721503914849.appspot.com",
+  messagingSenderId: "542301986423",
+  appId: "1:542301986423:web:0f4a8613f1589c313c4a45",
+  measurementId: "G-J50Y93X1G2",
 };
 
 const app = initializeApp(firebaseConfig);
