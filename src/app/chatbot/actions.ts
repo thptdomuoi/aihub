@@ -4,14 +4,13 @@ import { initializeApp } from "firebase/app";
 import { getAI, getGenerativeModel, GoogleAIBackend } from "firebase/ai";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyAzfGsnf-1U686Vq-2X-bLgQ9a6d444",
-  authDomain: "dev-project-1721503914849.firebaseapp.com",
-  projectId: "dev-project-1721503914849",
-  storageBucket: "dev-project-1721503914849.appspot.com",
-  messagingSenderId: "542301986423",
-  appId: "1:542301986423:web:0f4a8613f1589c313c4a45",
-  measurementId: "G-J50Y93X1G2",
-};
+    apiKey: "AIzaSyCP5NyhsqDRIHOMU_GJy7whhg4Yasu2Zpk",
+    authDomain: "aicard-bba97.firebaseapp.com",
+    projectId: "aicard-bba97",
+    storageBucket: "aicard-bba97.firebasestorage.app",
+    messagingSenderId: "1038163475384",
+    appId: "1:1038163475384:web:90809d490543914d546d4d"
+  };
 
 const app = initializeApp(firebaseConfig);
 const ai = getAI(app, { backend: new GoogleAIBackend() });
