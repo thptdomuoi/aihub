@@ -6,14 +6,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Marked } from 'marked';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession } from 'firebase/ai';
+import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession, type GenerateContentResult } from 'firebase/ai';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Dialog,
@@ -26,6 +26,8 @@ import {
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 
 const firebaseConfig = {
@@ -40,6 +42,9 @@ const firebaseConfig = {
 type StatusType = 'info' | 'success' | 'error';
 type ChatRole = 'user' | 'model';
 type Difficulty = 'Dễ' | 'Trung bình' | 'Khó';
+type ViewType = 'chat' | 'quiz' | 'learning_path';
+type PathLength = 'Tóm tắt (3-4 bước)' | 'Tiêu chuẩn (5-6 bước)' | 'Chi tiết (7-9 bước)';
+type LearnerLevel = 'Người mới bắt đầu' | 'Người có kiến thức cơ bản' | 'Người muốn tìm hiểu nâng cao';
 
 interface ChatMessage {
   role: ChatRole;
@@ -53,6 +58,18 @@ interface QuizQuestion {
   explanation: string;
 }
 
+interface LearningPath {
+  topic: string;
+  steps: string[];
+}
+
+interface LessonContent {
+  [step: string]: {
+    isLoading: boolean;
+    content: string;
+  };
+}
+
 export default function ChatbotPage() {
   const [prompt, setPrompt] = useState('');
   const [status, setStatus] = useState<{ type: StatusType; message: string }>({
@@ -61,22 +78,35 @@ export default function ChatbotPage() {
   });
   const [isLoading, setIsLoading] = useState(false);
   
-  const [currentView, setCurrentView] = useState<'chat' | 'quiz'>('chat');
+  const [currentView, setCurrentView] = useState<ViewType>('chat');
   
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const chatSessionRef = useRef<ChatSession | null>(null);
 
+  // Quiz State
   const [quiz, setQuiz] = useState<QuizQuestion[] | null>(null);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; explanation: string } | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
 
+  // Learning Path State
+  const [learningPath, setLearningPath] = useState<LearningPath | null>(null);
+  const [lessonContents, setLessonContents] = useState<LessonContent>({});
+
   // Modals State
   const [isQuizOptionsModalOpen, setIsQuizOptionsModalOpen] = useState(false);
   const [isLearningPathModalOpen, setIsLearningPathModalOpen] = useState(false);
+  
+  // Quiz Options
   const [numQuestions, setNumQuestions] = useState<number>(3);
   const [difficulty, setDifficulty] = useState<Difficulty>('Trung bình');
+
+  // Path Options
+  const [pathTopic, setPathTopic] = useState('');
+  const [pathLength, setPathLength] = useState<PathLength>('Tiêu chuẩn (5-6 bước)');
+  const [learnerLevel, setLearnerLevel] = useState<LearnerLevel>('Người có kiến thức cơ bản');
+
 
   const modelRef = useRef<GenerativeModel | null>(null);
   const appRef = useRef<FirebaseApp | null>(null);
@@ -142,6 +172,8 @@ export default function ChatbotPage() {
     setScore(0);
     setFeedback(null);
     setSelectedOption(null);
+    setLearningPath(null);
+    setLessonContents({});
   };
   
   const clearChatState = () => {
@@ -149,6 +181,12 @@ export default function ChatbotPage() {
      if (modelRef.current) {
         chatSessionRef.current = modelRef.current.startChat();
     }
+  }
+  
+  const handleNewSession = () => {
+      clearChatState();
+      clearQuizState();
+      setCurrentView('chat');
   }
 
   const handleStandardSubmit = async () => {
@@ -193,12 +231,12 @@ export default function ChatbotPage() {
   
   const handleOpenLearningPathOptions = () => {
     if (isLoading) return;
+    setPathTopic(prompt);
     setIsLearningPathModalOpen(true);
   };
 
-  const createExercise = async (type: 'quiz' | 'path') => {
+  const createExercise = async () => {
     setIsQuizOptionsModalOpen(false);
-    setIsLearningPathModalOpen(false);
 
     let topic = "";
     let exercisePrompt = "";
@@ -229,18 +267,15 @@ ${conversationString}
 ---
 ${basePromptTail}`;
     } else {
-        topic = prompt.trim() || (type === 'path' ? 'kiến thức tổng hợp' : 'lịch sử Việt Nam');
-        const promptIntro = type === 'path' 
-            ? `You are an expert educator. Create a learning path quiz about ${topic}.`
-            : `You are an expert history teacher. Create a multiple-choice quiz about ${topic}.`;
-        exercisePrompt = `${promptIntro}
+        topic = prompt.trim() || 'lịch sử Việt Nam';
+        exercisePrompt = `You are an expert history teacher. Create a multiple-choice quiz about ${topic}.
         ${basePromptTail}`;
     }
 
     setIsLoading(true);
     setCurrentView('quiz');
     clearQuizState();
-    setStatus({ type: 'info', message: `Đang tạo ${type === 'path' ? 'lộ trình' : 'bài tập'} về "${topic}"...` });
+    setStatus({ type: 'info', message: `Đang tạo bài tập về "${topic}"...` });
 
     try {
         if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
@@ -263,7 +298,96 @@ ${basePromptTail}`;
     } finally {
         setIsLoading(false);
     }
-};
+  };
+
+  const createLearningPath = async () => {
+    setIsLearningPathModalOpen(false);
+    if (!pathTopic.trim()) {
+        setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo lộ trình.' });
+        return;
+    }
+
+    const learningPathPrompt = `Bạn là một gia sư AI chuyên tạo lộ trình học. Phân tích chủ đề "${pathTopic}" cho một "${learnerLevel}", sau đó tạo một lộ trình học bao gồm ${pathLength}.
+    You MUST wrap your entire response in a 'json' markdown code block.
+    The structure MUST be a valid JSON object with a "topic" key and a "steps" key, which is an array of strings. Each string is a clear, logical title for a learning step.
+    Example: \`\`\`json
+    {
+      "topic": "Định lý Pythagoras",
+      "steps": [
+        "1. Giới thiệu về tam giác vuông và các cạnh",
+        "2. Phát biểu Định lý Pythagoras",
+        "3. Chứng minh Định lý Pythagoras bằng hình học",
+        "4. Áp dụng: Tính cạnh huyền",
+        "5. Áp dụng: Tính cạnh góc vuông",
+        "6. Định lý Pythagoras đảo và ứng dụng"
+      ]
+    }
+    \`\`\``;
+
+    setIsLoading(true);
+    setCurrentView('learning_path');
+    clearQuizState();
+    setStatus({ type: 'info', message: `Đang tạo lộ trình học về "${pathTopic}"...` });
+    
+    try {
+        if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
+        const result: GenerateContentResult = await modelRef.current.generateContent(learningPathPrompt);
+        const text = result.response.text();
+        
+        const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
+        const match = text.match(jsonRegex);
+        if (!match || !match[1]) {
+            throw new Error("AI không trả về cấu trúc lộ trình hợp lệ.");
+        }
+        const pathData: LearningPath = JSON.parse(match[1]);
+        
+        setLearningPath(pathData);
+        setLessonContents({}); // Reset content when a new path is created
+        setStatus({ type: 'success', message: `Đã tạo lộ trình cho "${pathData.topic}". Hãy bắt đầu bước đầu tiên!` });
+
+    } catch (error: any) {
+        console.error("Lỗi khi tạo lộ trình:", error);
+        setStatus({ type: 'error', message: `Không thể tạo lộ trình: ${error.message}` });
+        setCurrentView('chat');
+    } finally {
+        setIsLoading(false);
+    }
+  };
+
+  const fetchLessonContent = async (step: string) => {
+    // If content is already loading or exists, don't fetch again
+    if (lessonContents[step]?.isLoading || lessonContents[step]?.content) {
+      return;
+    }
+
+    // Set loading state for the specific step
+    setLessonContents(prev => ({ ...prev, [step]: { isLoading: true, content: '' } }));
+
+    const lessonPrompt = `Bạn là một gia sư AI. Hãy tạo nội dung bài học chi tiết cho chủ đề sau: "${step}".
+    Nội dung cần được trình bày rõ ràng, dễ hiểu, bằng tiếng Việt.
+    Sử dụng Markdown để định dạng, bao gồm tiêu đề, danh sách, và in đậm.
+    Mọi công thức toán học PHẢI dùng cú pháp KaTeX (ví dụ: $E=mc^2$ cho inline hoặc $$E=mc^2$$ cho display).
+    Chỉ trả về nội dung bài học, không cần lời chào hay kết luận.`;
+    
+    try {
+        if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
+        const result: GenerateContentResult = await modelRef.current.generateContent(lessonPrompt);
+        const text = result.response.text();
+        const html = await markedRef.current?.parse(text) || text;
+
+        setLessonContents(prev => ({ ...prev, [step]: { isLoading: false, content: html } }));
+
+    } catch (error: any) {
+        console.error(`Lỗi khi tải bài học cho "${step}":`, error);
+        setLessonContents(prev => ({
+            ...prev,
+            [step]: {
+                isLoading: false,
+                content: `<p class="text-red-500">Không thể tải nội dung bài học. Lỗi: ${error.message}</p>`
+            }
+        }));
+    }
+  };
 
   const handleAnswer = (option: string) => {
     if (quiz && currentQuestionIndex !== null) {
@@ -300,7 +424,7 @@ ${basePromptTail}`;
             <div className="text-center space-y-4">
                 <h3 className="text-2xl font-bold">Hoàn thành!</h3>
                 <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {quiz.length}</span></p>
-                <Button onClick={() => { clearQuizState(); setCurrentView('chat'); }}>Quay lại trò chuyện</Button>
+                <Button onClick={() => { handleNewSession(); }}>Bắt đầu phiên mới</Button>
             </div>
         );
     }
@@ -374,6 +498,34 @@ ${basePromptTail}`;
     );
   };
 
+  const renderLearningPathContent = () => {
+    if (!learningPath) return null;
+    return (
+      <div>
+        <h2 className="text-2xl font-bold font-headline mb-2">Lộ trình học: {learningPath.topic}</h2>
+        <p className="text-muted-foreground mb-6">Nhấn vào từng bước để xem nội dung bài học chi tiết do AI tạo ra.</p>
+        <Accordion type="single" collapsible className="w-full" onValueChange={(value) => value && fetchLessonContent(value)}>
+          {learningPath.steps.map((step, index) => (
+            <AccordionItem value={step} key={index}>
+              <AccordionTrigger>
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold">
+                    {index + 1}
+                  </div>
+                  <span className="text-left">{step}</span>
+                </div>
+              </AccordionTrigger>
+              <AccordionContent className="px-2">
+                 {lessonContents[step]?.isLoading && <div className="flex items-center gap-2 p-4"><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-48" /></div>}
+                 {lessonContents[step]?.content && <div className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: lessonContents[step].content }} />}
+              </AccordionContent>
+            </AccordionItem>
+          ))}
+        </Accordion>
+      </div>
+    );
+  }
+
   const renderInitialView = () => (
     <>
         <div className="text-center mb-8">
@@ -381,13 +533,13 @@ ${basePromptTail}`;
               Trợ lý AI
             </h1>
             <p className="mt-2 text-lg text-muted-foreground">
-              Đặt câu hỏi, tạo bài tập, và nhận câu trả lời về mọi thứ liên quan đến trường học.
+              Đặt câu hỏi, tạo bài tập, và xây dựng lộ trình học tập cho riêng bạn.
             </p>
         </div>
         <Card className="w-full">
             <CardHeader>
-              <CardTitle>Bắt đầu cuộc trò chuyện</CardTitle>
-              <CardDescription>Nhập câu hỏi và nhấn Gửi, hoặc nhập chủ đề và nhấn vào các nút tạo bài tập.</CardDescription>
+              <CardTitle>Bắt đầu ngay</CardTitle>
+              <CardDescription>Nhập câu hỏi và nhấn Gửi, hoặc nhập chủ đề và chọn một chức năng AI bên dưới.</CardDescription>
             </CardHeader>
             <CardContent>
               {renderInputArea()}
@@ -402,15 +554,31 @@ ${basePromptTail}`;
         )}
     </>
   );
+  
+  const renderMainContent = () => {
+      switch(currentView) {
+          case 'chat':
+              return renderChatContent();
+          case 'quiz':
+              return renderQuizContent();
+          case 'learning_path':
+              return renderLearningPathContent();
+          default:
+              return renderChatContent();
+      }
+  }
 
   const renderChatView = () => (
     <div className="flex flex-col h-full">
         <div className="flex items-center justify-between border-b p-4">
-            <h2 className="text-xl font-bold">Trợ lý AI</h2>
-            <Button variant="ghost" onClick={() => { clearChatState(); clearQuizState(); }}>Cuộc trò chuyện mới</Button>
+            <h2 className="text-xl font-bold flex items-center gap-2">
+                <BookOpen className="h-5 w-5"/>
+                <span>{currentView === 'learning_path' ? 'Lộ trình học' : 'Trợ lý AI'}</span>
+            </h2>
+            <Button variant="ghost" onClick={handleNewSession}>Cuộc trò chuyện mới</Button>
         </div>
-        <ScrollArea className="flex-1 p-4" ref={scrollAreaRef}>
-            {currentView === 'quiz' ? renderQuizContent() : renderChatContent()}
+        <ScrollArea className="flex-1 p-6" ref={scrollAreaRef}>
+            {renderMainContent()}
         </ScrollArea>
         <div className="border-t p-4 bg-background">
             {renderInputArea()}
@@ -468,19 +636,35 @@ ${basePromptTail}`;
                 variant="outline"
             >
                 <Route className="mr-2 h-4 w-4" />
-                {isLoading && currentView === 'quiz' ? 'Đang tạo...' : 'Lộ trình học'}
+                {isLoading && currentView === 'learning_path' ? 'Đang tạo...' : 'Lộ trình học'}
             </Button>
         </div>
     </div>
   );
   
-  const renderOptionsModal = (isOpen: boolean, onOpenChange: (open: boolean) => void, title: string, description: string, onConfirm: () => void) => (
-    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+  return (
+    <div className="flex flex-col h-screen bg-background">
+      <Header />
+      <main className="flex-1 container mx-auto py-4 px-4 flex flex-col">
+        <BackButton />
+        <div className="flex-1 flex flex-col items-center justify-center max-w-3xl w-full mx-auto">
+            {chatHistory.length === 0 && quiz === null && learningPath === null ? (
+                renderInitialView()
+            ) : (
+                <Card className="w-full h-full flex flex-col">
+                    {renderChatView()}
+                </Card>
+            )}
+        </div>
+      </main>
+
+       {/* Quiz Options Modal */}
+       <Dialog open={isQuizOptionsModalOpen} onOpenChange={setIsQuizOptionsModalOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
+            <DialogTitle>Tùy chọn bài tập</DialogTitle>
             <DialogDescription>
-              {description}
+              Chọn số lượng câu hỏi và độ khó cho bài tập của bạn.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -521,43 +705,69 @@ ${basePromptTail}`;
             </div>
           </div>
           <DialogFooter>
-            <Button onClick={onConfirm}>Bắt đầu</Button>
+            <Button onClick={createExercise}>Bắt đầu</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-  );
 
-  return (
-    <div className="flex flex-col h-screen bg-background">
-      <Header />
-      <main className="flex-1 container mx-auto py-4 px-4 flex flex-col">
-        <BackButton />
-        <div className="flex-1 flex flex-col items-center justify-center max-w-3xl w-full mx-auto">
-            {chatHistory.length === 0 && quiz === null ? (
-                renderInitialView()
-            ) : (
-                <Card className="w-full h-full flex flex-col">
-                    {renderChatView()}
-                </Card>
-            )}
-        </div>
-      </main>
-
-       {renderOptionsModal(
-         isQuizOptionsModalOpen, 
-         setIsQuizOptionsModalOpen, 
-         'Tùy chọn bài tập', 
-         'Chọn số lượng câu hỏi và độ khó cho bài tập của bạn.',
-         () => createExercise('quiz')
-        )}
-
-       {renderOptionsModal(
-         isLearningPathModalOpen,
-         setIsLearningPathModalOpen,
-         'Tùy chọn Lộ trình học',
-         'Chọn các tùy chọn để AI tạo ra một lộ trình học tập cho bạn.',
-         () => createExercise('path')
-       )}
+      {/* Learning Path Options Modal */}
+      <Dialog open={isLearningPathModalOpen} onOpenChange={setIsLearningPathModalOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Tùy chọn Lộ trình học</DialogTitle>
+            <DialogDescription>
+              Nhập chủ đề và chọn các tùy chọn để AI tạo ra một lộ trình học tập cho bạn.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="path-topic" className="text-right">
+                Chủ đề
+              </Label>
+              <Input
+                id="path-topic"
+                value={pathTopic}
+                onChange={(e) => setPathTopic(e.target.value)}
+                className="col-span-3"
+                placeholder="Ví dụ: Định lý Pythagoras"
+              />
+            </div>
+             <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="path-length" className="text-right">
+                Độ chi tiết
+              </Label>
+               <Select value={pathLength} onValueChange={(value: PathLength) => setPathLength(value)}>
+                  <SelectTrigger className="col-span-3">
+                    <SelectValue placeholder="Chọn độ chi tiết" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Tóm tắt (3-4 bước)">Tóm tắt (3-4 bước)</SelectItem>
+                    <SelectItem value="Tiêu chuẩn (5-6 bước)">Tiêu chuẩn (5-6 bước)</SelectItem>
+                    <SelectItem value="Chi tiết (7-9 bước)">Chi tiết (7-9 bước)</SelectItem>
+                  </SelectContent>
+                </Select>
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="learner-level" className="text-right">
+                Trình độ
+              </Label>
+               <Select value={learnerLevel} onValueChange={(value: LearnerLevel) => setLearnerLevel(value)}>
+                  <SelectTrigger className="col-span-3">
+                    <SelectValue placeholder="Chọn trình độ của bạn" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="Người mới bắt đầu">Người mới bắt đầu</SelectItem>
+                    <SelectItem value="Người có kiến thức cơ bản">Người có kiến thức cơ bản</SelectItem>
+                    <SelectItem value="Người muốn tìm hiểu nâng cao">Người muốn tìm hiểu nâng cao</SelectItem>
+                  </SelectContent>
+                </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button onClick={createLearningPath} disabled={!pathTopic.trim()}>Tạo lộ trình</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
