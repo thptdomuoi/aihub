@@ -194,6 +194,11 @@ export default function ChatbotPage() {
       setCurrentView('chat');
   }
 
+  const handleReturnToChat = () => {
+    clearQuizState();
+    setCurrentView('chat');
+  };
+
   const handleStandardSubmit = async () => {
     if (!prompt.trim() || isLoading) return;
 
@@ -429,7 +434,11 @@ ${basePromptTail}`;
             <div className="text-center space-y-4">
                 <h3 className="text-2xl font-bold">Hoàn thành!</h3>
                 <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {quiz.length}</span></p>
-                <Button onClick={() => { handleNewSession(); }}>Bắt đầu phiên mới</Button>
+                {chatHistory.length > 0 ? (
+                   <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
+                ) : (
+                   <Button onClick={handleNewSession}>Bắt đầu phiên mới</Button>
+                )}
             </div>
         );
     }
