@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Marked } from 'marked';
@@ -72,10 +72,11 @@ export default function ChatbotPage() {
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; explanation: string } | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
 
-  // Quiz Options Modal State
+  // Modals State
   const [isQuizOptionsModalOpen, setIsQuizOptionsModalOpen] = useState(false);
-  const [quizNumQuestions, setQuizNumQuestions] = useState<number>(3);
-  const [quizDifficulty, setQuizDifficulty] = useState<Difficulty>('Trung bình');
+  const [isLearningPathModalOpen, setIsLearningPathModalOpen] = useState(false);
+  const [numQuestions, setNumQuestions] = useState<number>(3);
+  const [difficulty, setDifficulty] = useState<Difficulty>('Trung bình');
 
   const modelRef = useRef<GenerativeModel | null>(null);
   const appRef = useRef<FirebaseApp | null>(null);
@@ -189,17 +190,24 @@ export default function ChatbotPage() {
       if (isLoading) return;
       setIsQuizOptionsModalOpen(true);
   }
+  
+  const handleOpenLearningPathOptions = () => {
+    if (isLoading) return;
+    setIsLearningPathModalOpen(true);
+  };
 
-  const handleCreateQuiz = async () => {
+  const createExercise = async (type: 'quiz' | 'path') => {
     setIsQuizOptionsModalOpen(false);
+    setIsLearningPathModalOpen(false);
+
     let topic = "";
-    let quizPrompt = "";
+    let exercisePrompt = "";
 
     const basePromptTail = `
-    Tạo ${quizNumQuestions} câu hỏi trắc nghiệm với độ khó ${quizDifficulty}.
+    Tạo ${numQuestions} câu hỏi trắc nghiệm với độ khó ${difficulty}.
     You MUST wrap your entire response in a 'json' markdown code block.
     The structure MUST be a valid JSON array of objects. Each object must have "question", "options" (an array of 4 strings), "answer" (the full correct option text), and "explanation".
-    The "explanation" MUST be in Vietnamese and provide a detailed reason why the answer is correct, including relevant context, history, or knowledge.
+    The "explanation" MUST be in Vietnamese and provide a detailed, insightful reason why the answer is correct, including relevant context, history, or knowledge, as if you are explaining it to a student.
     Example: \`\`\`json
 [
   {
@@ -214,26 +222,29 @@ export default function ChatbotPage() {
     if (chatHistory.length > 0) {
         topic = "nội dung cuộc trò chuyện";
         const conversationString = chatHistory.map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`).join('\n'); // Strip HTML for the prompt
-        quizPrompt = `You are an expert in summarizing and creating educational content. Based on the following conversation, create a multiple-choice quiz.
+        exercisePrompt = `You are an expert in summarizing and creating educational content. Based on the following conversation, create a multiple-choice quiz.
 Conversation History:
 ---
 ${conversationString}
 ---
 ${basePromptTail}`;
     } else {
-        topic = prompt.trim() || "lịch sử Việt Nam";
-        quizPrompt = `You are an expert history teacher. Create a multiple-choice quiz about ${topic}.
+        topic = prompt.trim() || (type === 'path' ? 'kiến thức tổng hợp' : 'lịch sử Việt Nam');
+        const promptIntro = type === 'path' 
+            ? `You are an expert educator. Create a learning path quiz about ${topic}.`
+            : `You are an expert history teacher. Create a multiple-choice quiz about ${topic}.`;
+        exercisePrompt = `${promptIntro}
         ${basePromptTail}`;
     }
 
     setIsLoading(true);
     setCurrentView('quiz');
     clearQuizState();
-    setStatus({ type: 'info', message: `Đang tạo bài tập về "${topic}"...` });
+    setStatus({ type: 'info', message: `Đang tạo ${type === 'path' ? 'lộ trình' : 'bài tập'} về "${topic}"...` });
 
     try {
         if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
-        const result = await modelRef.current.generateContent(quizPrompt);
+        const result = await modelRef.current.generateContent(exercisePrompt);
         const text = result.response.text();
 
         const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
@@ -244,10 +255,10 @@ ${basePromptTail}`;
         const quizData = JSON.parse(match[1]);
         setQuiz(quizData);
         setCurrentQuestionIndex(0);
-        setStatus({ type: 'success', message: 'Đã tạo bài tập thành công. Hãy bắt đầu!' });
+        setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
     } catch (error: any) {
-        console.error("Lỗi khi xử lý dữ liệu bài tập:", error);
-        setStatus({ type: 'error', message: `Không thể tạo bài tập: ${error.message}` });
+        console.error("Lỗi khi xử lý dữ liệu:", error);
+        setStatus({ type: 'error', message: `Không thể tạo: ${error.message}` });
         setCurrentView('chat'); 
     } finally {
         setIsLoading(false);
@@ -326,7 +337,7 @@ ${basePromptTail}`;
                        {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
                        <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                     </div>
-                    <p className="mt-2 text-sm">{feedback.explanation}</p>
+                    <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: markedRef.current ? markedRef.current.parse(feedback.explanation) : feedback.explanation }} />
                     <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                        {currentQuestionIndex === quiz.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                     </Button>
@@ -376,7 +387,7 @@ ${basePromptTail}`;
         <Card className="w-full">
             <CardHeader>
               <CardTitle>Bắt đầu cuộc trò chuyện</CardTitle>
-              <CardDescription>Nhập câu hỏi và nhấn Gửi, hoặc nhập chủ đề và nhấn "Tạo bài tập".</CardDescription>
+              <CardDescription>Nhập câu hỏi và nhấn Gửi, hoặc nhập chủ đề và nhấn vào các nút tạo bài tập.</CardDescription>
             </CardHeader>
             <CardContent>
               {renderInputArea()}
@@ -450,32 +461,26 @@ ${basePromptTail}`;
             >
                 {isLoading && currentView === 'quiz' ? 'Đang tạo...' : 'Tạo bài tập'}
             </Button>
+            <Button
+                onClick={handleOpenLearningPathOptions}
+                disabled={isLoading}
+                className="w-full"
+                variant="outline"
+            >
+                <Route className="mr-2 h-4 w-4" />
+                {isLoading && currentView === 'quiz' ? 'Đang tạo...' : 'Lộ trình học'}
+            </Button>
         </div>
     </div>
   );
-
-  return (
-    <div className="flex flex-col h-screen bg-background">
-      <Header />
-      <main className="flex-1 container mx-auto py-4 px-4 flex flex-col">
-        <BackButton />
-        <div className="flex-1 flex flex-col items-center justify-center max-w-3xl w-full mx-auto">
-            {chatHistory.length === 0 && quiz === null ? (
-                renderInitialView()
-            ) : (
-                <Card className="w-full h-full flex flex-col">
-                    {renderChatView()}
-                </Card>
-            )}
-        </div>
-      </main>
-
-       <Dialog open={isQuizOptionsModalOpen} onOpenChange={setIsQuizOptionsModalOpen}>
+  
+  const renderOptionsModal = (isOpen: boolean, onOpenChange: (open: boolean) => void, title: string, description: string, onConfirm: () => void) => (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>Tùy chọn bài tập</DialogTitle>
+            <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
-              Chọn số lượng câu hỏi và độ khó cho bài tập của bạn.
+              {description}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
@@ -486,8 +491,8 @@ ${basePromptTail}`;
               <Input
                 id="num-questions"
                 type="number"
-                value={quizNumQuestions}
-                onChange={(e) => setQuizNumQuestions(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                value={numQuestions}
+                onChange={(e) => setNumQuestions(Math.max(1, parseInt(e.target.value, 10) || 1))}
                 className="col-span-3"
                 min="1"
                 max="10"
@@ -496,8 +501,8 @@ ${basePromptTail}`;
             <div className="grid grid-cols-4 items-center gap-4">
               <Label className="text-right">Độ khó</Label>
               <RadioGroup
-                value={quizDifficulty}
-                onValueChange={(value: Difficulty) => setQuizDifficulty(value)}
+                value={difficulty}
+                onValueChange={(value: Difficulty) => setDifficulty(value)}
                 className="col-span-3 flex space-x-4"
               >
                 <div className="flex items-center space-x-2">
@@ -516,10 +521,43 @@ ${basePromptTail}`;
             </div>
           </div>
           <DialogFooter>
-            <Button onClick={handleCreateQuiz}>Bắt đầu</Button>
+            <Button onClick={onConfirm}>Bắt đầu</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+  );
+
+  return (
+    <div className="flex flex-col h-screen bg-background">
+      <Header />
+      <main className="flex-1 container mx-auto py-4 px-4 flex flex-col">
+        <BackButton />
+        <div className="flex-1 flex flex-col items-center justify-center max-w-3xl w-full mx-auto">
+            {chatHistory.length === 0 && quiz === null ? (
+                renderInitialView()
+            ) : (
+                <Card className="w-full h-full flex flex-col">
+                    {renderChatView()}
+                </Card>
+            )}
+        </div>
+      </main>
+
+       {renderOptionsModal(
+         isQuizOptionsModalOpen, 
+         setIsQuizOptionsModalOpen, 
+         'Tùy chọn bài tập', 
+         'Chọn số lượng câu hỏi và độ khó cho bài tập của bạn.',
+         () => createExercise('quiz')
+        )}
+
+       {renderOptionsModal(
+         isLearningPathModalOpen,
+         setIsLearningPathModalOpen,
+         'Tùy chọn Lộ trình học',
+         'Chọn các tùy chọn để AI tạo ra một lộ trình học tập cho bạn.',
+         () => createExercise('path')
+       )}
     </div>
   );
 }
