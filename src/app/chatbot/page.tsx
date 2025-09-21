@@ -43,9 +43,10 @@ const firebaseConfig = {
 type StatusType = 'info' | 'success' | 'error';
 type ChatRole = 'user' | 'model';
 type Difficulty = 'Dễ' | 'Trung bình' | 'Khó';
-type ViewType = 'chat' | 'quiz' | 'learning_path';
+type ViewType = 'chat' | 'exercise' | 'learning_path';
 type PathLength = 'Tóm tắt (3-4 bước)' | 'Tiêu chuẩn (5-6 bước)' | 'Chi tiết (7-9 bước)';
 type LearnerLevel = 'Người mới bắt đầu' | 'Người có kiến thức cơ bản' | 'Người muốn tìm hiểu nâng cao';
+type ExerciseType = 'multiple_choice' | 'essay';
 
 interface ChatMessage {
   role: ChatRole;
@@ -58,6 +59,13 @@ interface QuizQuestion {
   answer: string;
   explanation: string;
 }
+
+interface EssayQuestion {
+  question: string;
+  answer: string;
+}
+
+type ExerciseContent = QuizQuestion[] | EssayQuestion;
 
 interface LearningPath {
   topic: string;
@@ -84,22 +92,24 @@ export default function ChatbotPage() {
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const chatSessionRef = useRef<ChatSession | null>(null);
 
-  // Quiz State
-  const [quiz, setQuiz] = useState<QuizQuestion[] | null>(null);
+  // Exercise State
+  const [exercise, setExercise] = useState<ExerciseContent | null>(null);
+  const [exerciseType, setExerciseType] = useState<ExerciseType>('multiple_choice');
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; explanation: string } | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
+  const [isAnswerVisible, setIsAnswerVisible] = useState(false);
 
   // Learning Path State
   const [learningPath, setLearningPath] = useState<LearningPath | null>(null);
   const [lessonContents, setLessonContents] = useState<LessonContent>({});
 
   // Modals State
-  const [isQuizOptionsModalOpen, setIsQuizOptionsModalOpen] = useState(false);
+  const [isExerciseOptionsModalOpen, setIsExerciseOptionsModalOpen] = useState(false);
   const [isLearningPathModalOpen, setIsLearningPathModalOpen] = useState(false);
   
-  // Quiz Options
+  // Exercise Options
   const [numQuestions, setNumQuestions] = useState<number>(3);
   const [difficulty, setDifficulty] = useState<Difficulty>('Trung bình');
 
@@ -165,7 +175,6 @@ export default function ChatbotPage() {
       };
       
       renderer.codespan = (code) => {
-        // Ensure code is always a string before processing
         return `<code>${String(code)}</code>`;
       };
 
@@ -185,15 +194,16 @@ export default function ChatbotPage() {
             behavior: 'smooth',
         });
     }
-  }, [chatHistory, isLoading, quiz, learningPath]);
+  }, [chatHistory, isLoading, exercise, learningPath]);
 
 
-  const clearQuizState = () => {
-    setQuiz(null);
+  const clearExerciseState = () => {
+    setExercise(null);
     setCurrentQuestionIndex(null);
     setScore(0);
     setFeedback(null);
     setSelectedOption(null);
+    setIsAnswerVisible(false);
   };
   
   const clearLearningPathState = () => {
@@ -210,13 +220,13 @@ export default function ChatbotPage() {
   
   const handleNewSession = () => {
       clearChatState();
-      clearQuizState();
+      clearExerciseState();
       clearLearningPathState();
       setCurrentView('chat');
   }
 
   const handleReturnToChat = () => {
-    clearQuizState();
+    clearExerciseState();
     clearLearningPathState();
     setCurrentView('chat');
   };
@@ -225,7 +235,7 @@ export default function ChatbotPage() {
     if (!prompt.trim() || isLoading) return;
 
     setCurrentView('chat');
-    clearQuizState();
+    clearExerciseState();
     clearLearningPathState();
     setIsLoading(true);
     const userMessage: ChatMessage = { role: 'user', content: prompt };
@@ -258,9 +268,9 @@ export default function ChatbotPage() {
     }
   };
   
-  const handleOpenQuizOptions = () => {
+  const handleOpenExerciseOptions = () => {
       if (isLoading) return;
-      setIsQuizOptionsModalOpen(true);
+      setIsExerciseOptionsModalOpen(true);
   }
   
   const handleOpenLearningPathOptions = () => {
@@ -276,12 +286,12 @@ export default function ChatbotPage() {
   };
 
   const createExercise = async () => {
-    setIsQuizOptionsModalOpen(false);
+    setIsExerciseOptionsModalOpen(false);
 
     let topic = "";
     let exercisePrompt = "";
 
-    const basePromptTail = `
+    const multipleChoicePromptTail = `
     Tạo ${numQuestions} câu hỏi trắc nghiệm với độ khó ${difficulty}.
     You MUST wrap your entire response in a 'json' markdown code block.
     The structure MUST be a valid JSON array of objects. Each object must have "question", "options" (an array of 4 strings), "answer" (the full correct option text), and "explanation".
@@ -297,30 +307,43 @@ export default function ChatbotPage() {
 ]
 \`\`\``;
 
+    const essayPromptTail = `
+    Tạo một đề bài tự luận với độ khó ${difficulty}.
+    You MUST wrap your entire response in a 'json' markdown code block.
+    The structure MUST be a valid JSON object with a "question" key and an "answer" key.
+    The "answer" MUST be in Vietnamese and provide a detailed, insightful suggested answer, as if you are a teacher providing a model answer for a student.
+    Example: \`\`\`json
+{
+  "question": "Phân tích ý nghĩa của việc dời đô từ Hoa Lư về Thăng Long của vua Lý Thái Tổ.",
+  "answer": "Việc dời đô của Lý Thái Tổ không chỉ là một quyết định địa lý mà còn mang ý nghĩa chính trị và văn hóa sâu sắc. Về mặt chính trị, nó khẳng định sự tự chủ của quốc gia, thoát khỏi địa thế phòng thủ ở vùng núi Hoa Lư để hướng ra một trung tâm đồng bằng rộng lớn, thuận lợi cho việc phát triển kinh tế và giao thương. Về văn hóa, tên gọi 'Thăng Long' (Rồng bay lên) thể hiện khát vọng về một quốc gia phát triển hưng thịnh, mở ra một kỷ nguyên mới cho dân tộc..."
+}
+\`\`\``;
+
+
     if (chatHistory.length > 0) {
         topic = "nội dung cuộc trò chuyện";
         // Strip HTML for the prompt and create a clean string representation
         const conversationString = chatHistory
             .map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`)
             .join('\n');
-        exercisePrompt = `You are an expert in summarizing and creating educational content. Based on the following conversation, create a multiple-choice quiz.
+        exercisePrompt = `You are an expert in summarizing and creating educational content. Based on the following conversation, create an exercise.
 Conversation History:
 ---
 ${conversationString}
 ---
-${basePromptTail}`;
+${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTail}`;
     } else {
         topic = prompt.trim() || 'lịch sử Việt Nam'; // Default topic if prompt is empty
-        exercisePrompt = `You are an expert history teacher. Create a multiple-choice quiz about "${topic}".
-        ${basePromptTail}`;
+        exercisePrompt = `You are an expert history teacher. Create an exercise about "${topic}".
+        ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTail}`;
     }
 
     setIsLoading(true);
-    setCurrentView('quiz');
-    clearQuizState();
+    setCurrentView('exercise');
+    clearExerciseState();
     clearLearningPathState();
     // Force transition to 2-column view immediately by setting a temporary non-null value
-    setQuiz([]);
+    setExercise([]); 
     setStatus({ type: 'info', message: `Đang tạo bài tập về "${topic}"...` });
 
     try {
@@ -333,9 +356,11 @@ ${basePromptTail}`;
         if (!match || !match[1]) {
             throw new Error("AI không trả về định dạng JSON hợp lệ.");
         }
-        const quizData = JSON.parse(match[1]);
-        setQuiz(quizData);
-        setCurrentQuestionIndex(0);
+        const exerciseData = JSON.parse(match[1]);
+        setExercise(exerciseData);
+        if(exerciseType === 'multiple_choice') {
+            setCurrentQuestionIndex(0);
+        }
         setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
     } catch (error: any)
     {
@@ -346,7 +371,7 @@ ${basePromptTail}`;
         }
         setStatus({ type: 'error', message: errorMessage });
         setCurrentView('chat'); 
-        setQuiz(null); // Reset on error to allow returning to initial view if needed
+        setExercise(null); // Reset on error to allow returning to initial view if needed
     } finally {
         setIsLoading(false);
     }
@@ -398,9 +423,8 @@ ${basePrompt}`;
 
     setIsLoading(true);
     setCurrentView('learning_path');
-    clearQuizState();
+    clearExerciseState();
     clearLearningPathState();
-    // Force transition to 2-column view immediately by setting a temporary non-null value
     setLearningPath({ topic: 'Đang tạo...', steps: [] });
     setStatus({ type: 'info', message: `Đang tạo lộ trình học về "${finalTopic}"...` });
     
@@ -431,12 +455,10 @@ ${basePrompt}`;
   };
 
   const fetchLessonContent = async (step: string) => {
-    // If content is already loading or exists, don't fetch again
     if (lessonContents[step]?.isLoading || lessonContents[step]?.content) {
       return;
     }
 
-    // Set loading state for the specific step
     setLessonContents(prev => ({ ...prev, [step]: { isLoading: true, content: '' } }));
 
     const lessonPrompt = `Bạn là một gia sư AI. Hãy tạo nội dung bài học chi tiết cho chủ đề sau: "${step}".
@@ -467,8 +489,8 @@ ${basePrompt}`;
   };
 
   const handleAnswer = (option: string) => {
-    if (quiz && currentQuestionIndex !== null) {
-      const currentQuestion = quiz[currentQuestionIndex];
+    if (exercise && Array.isArray(exercise) && currentQuestionIndex !== null) {
+      const currentQuestion = exercise[currentQuestionIndex];
       const isCorrect = option === currentQuestion.answer;
       setSelectedOption(option);
       setFeedback({ isCorrect, explanation: currentQuestion.explanation });
@@ -479,12 +501,12 @@ ${basePrompt}`;
   };
 
   const handleNextQuestion = () => {
-    if (quiz && currentQuestionIndex !== null && currentQuestionIndex < quiz.length - 1) {
+    if (exercise && Array.isArray(exercise) && currentQuestionIndex !== null && currentQuestionIndex < exercise.length - 1) {
       setCurrentQuestionIndex(prev => prev! + 1);
       setFeedback(null);
       setSelectedOption(null);
     } else {
-      setCurrentQuestionIndex(quiz ? quiz.length : null);
+      setCurrentQuestionIndex(exercise && Array.isArray(exercise) ? exercise.length : null);
     }
   };
 
@@ -493,10 +515,10 @@ ${basePrompt}`;
     return 'default';
   };
   
-  const renderQuizContent = () => {
-    if (!quiz || currentQuestionIndex === null) {
+  const renderExerciseContent = () => {
+    if (!exercise) {
         return (
-            isLoading && currentView === 'quiz' && (
+            isLoading && currentView === 'exercise' && (
                 <div className="p-6 text-primary animate-pulse">
                     AI đang tạo bài tập, vui lòng đợi...
                 </div>
@@ -504,56 +526,104 @@ ${basePrompt}`;
         );
     }
 
-    if (currentQuestionIndex >= quiz.length) {
+    // Multiple Choice Quiz
+    if (Array.isArray(exercise)) {
+        if (currentQuestionIndex === null) {
+             return (
+                isLoading && (
+                    <div className="p-6 text-primary animate-pulse">
+                        AI đang tạo bài tập, vui lòng đợi...
+                    </div>
+                )
+            );
+        }
+
+        if (currentQuestionIndex >= exercise.length) {
+            return (
+                <div className="text-center space-y-4 p-6">
+                    <h3 className="text-2xl font-bold">Hoàn thành!</h3>
+                    <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {exercise.length}</span></p>
+                    <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
+                </div>
+            );
+        }
+
+        const question = exercise[currentQuestionIndex];
         return (
-            <div className="text-center space-y-4 p-6">
-                <h3 className="text-2xl font-bold">Hoàn thành!</h3>
-                <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {quiz.length}</span></p>
-                <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
+            <div className="space-y-4 p-6">
+                <p className="font-semibold text-lg">{currentQuestionIndex + 1}. {question.question}</p>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {question.options.map((option, index) => {
+                        const isSelected = selectedOption === option;
+                        const isCorrect = question.answer === option;
+                        let buttonClass = "";
+                        if (feedback) {
+                           if (isCorrect) buttonClass = "bg-green-100 border-green-500 text-green-800 hover:bg-green-200";
+                           else if (isSelected && !isCorrect) buttonClass = "bg-red-100 border-red-500 text-red-800 hover:bg-red-200";
+                        }
+                        return (
+                            <Button 
+                                key={index} 
+                                variant="outline" 
+                                className={`h-auto text-wrap justify-start ${buttonClass}`}
+                                onClick={() => handleAnswer(option)}
+                                disabled={!!feedback}
+                            >
+                                {option}
+                            </Button>
+                        )
+                    })}
+                </div>
+                {feedback && (
+                    <div className={`p-4 rounded-md ${feedback.isCorrect ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                        <div className="flex items-center gap-2">
+                           {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
+                           <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
+                        </div>
+                        <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: markedRef.current ? processKatex(markedRef.current.parse(feedback.explanation)) : processKatex(feedback.explanation) }} />
+                        <Button className="mt-4 w-full" onClick={handleNextQuestion}>
+                           {currentQuestionIndex === exercise.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
+                        </Button>
+                    </div>
+                )}
             </div>
         );
     }
 
-    const question = quiz[currentQuestionIndex];
-    return (
-        <div className="space-y-4 p-6">
-            <p className="font-semibold text-lg">{currentQuestionIndex + 1}. {question.question}</p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {question.options.map((option, index) => {
-                    const isSelected = selectedOption === option;
-                    const isCorrect = question.answer === option;
-                    let buttonClass = "";
-                    if (feedback) {
-                       if (isCorrect) buttonClass = "bg-green-100 border-green-500 text-green-800 hover:bg-green-200";
-                       else if (isSelected && !isCorrect) buttonClass = "bg-red-100 border-red-500 text-red-800 hover:bg-red-200";
-                    }
-                    return (
-                        <Button 
-                            key={index} 
-                            variant="outline" 
-                            className={`h-auto text-wrap justify-start ${buttonClass}`}
-                            onClick={() => handleAnswer(option)}
-                            disabled={!!feedback}
-                        >
-                            {option}
-                        </Button>
-                    )
-                })}
-            </div>
-            {feedback && (
-                <div className={`p-4 rounded-md ${feedback.isCorrect ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-                    <div className="flex items-center gap-2">
-                       {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
-                       <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
-                    </div>
-                    <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: markedRef.current ? processKatex(markedRef.current.parse(feedback.explanation)) : processKatex(feedback.explanation) }} />
-                    <Button className="mt-4 w-full" onClick={handleNextQuestion}>
-                       {currentQuestionIndex === quiz.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
+    // Essay Question
+    if ('question' in exercise && 'answer' in exercise) {
+        const essay = exercise as EssayQuestion;
+        return (
+             <div className="space-y-4 p-6">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Đề bài</CardTitle>
+                    </CardHeader>
+                    <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(markedRef.current.parse(essay.question)) : processKatex(essay.question) }} />
+                </Card>
+                
+                {!isAnswerVisible && (
+                    <Button onClick={() => setIsAnswerVisible(true)} className="w-full">
+                        Xem đáp án gợi ý
                     </Button>
-                </div>
-            )}
-        </div>
-    );
+                )}
+
+                {isAnswerVisible && (
+                    <Card className="bg-muted/50">
+                        <CardHeader>
+                            <CardTitle>Đáp án gợi ý</CardTitle>
+                        </CardHeader>
+                        <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(markedRef.current.parse(essay.answer)) : processKatex(essay.answer) }}/>
+                    </Card>
+                )}
+                 <Button onClick={handleReturnToChat} variant="outline" className="w-full">
+                    Quay lại cuộc trò chuyện
+                </Button>
+            </div>
+        )
+    }
+
+    return null;
   };
   
   const renderChatContent = () => {
@@ -626,6 +696,9 @@ ${basePrompt}`;
             </AccordionItem>
           ))}
         </Accordion>
+         <Button onClick={handleReturnToChat} variant="outline" className="w-full mt-6">
+            Quay lại cuộc trò chuyện
+        </Button>
       </div>
     );
   }
@@ -663,8 +736,8 @@ ${basePrompt}`;
       switch(currentView) {
           case 'chat':
               return renderChatContent();
-          case 'quiz':
-              return renderQuizContent();
+          case 'exercise':
+              return renderExerciseContent();
           case 'learning_path':
               return renderLearningPathContent();
           default:
@@ -705,11 +778,11 @@ ${basePrompt}`;
                 <div className="flex items-center justify-between border-b p-4">
                     <h2 className="text-xl font-bold flex items-center gap-2">
                         {currentView === 'chat' && <Bot className="h-5 w-5"/>}
-                        {currentView === 'quiz' && <BookOpen className="h-5 w-5"/>}
+                        {currentView === 'exercise' && <BookOpen className="h-5 w-5"/>}
                         {currentView === 'learning_path' && <Route className="h-5 w-5"/>}
                         <span>
                             {currentView === 'chat' && 'Cuộc trò chuyện'}
-                            {currentView === 'quiz' && 'Bài tập trắc nghiệm'}
+                            {currentView === 'exercise' && 'Bài tập'}
                             {currentView === 'learning_path' && 'Lộ trình học'}
                         </span>
                     </h2>
@@ -765,13 +838,13 @@ ${basePrompt}`;
         <Separator />
          <div className="flex flex-col sm:flex-row gap-2">
             <Button
-                onClick={handleOpenQuizOptions}
+                onClick={handleOpenExerciseOptions}
                 disabled={isLoading}
                 className="w-full"
                 variant="secondary"
             >
                 <BookOpen className="mr-2 h-4 w-4" />
-                {isLoading && currentView === 'quiz' ? 'Đang tạo...' : 'Tạo bài tập'}
+                {isLoading && currentView === 'exercise' ? 'Đang tạo...' : 'Tạo bài tập'}
             </Button>
             <Button
                 onClick={handleOpenLearningPathOptions}
@@ -786,7 +859,7 @@ ${basePrompt}`;
     </div>
   );
   
-  const isInitialState = chatHistory.length === 0 && quiz === null && learningPath === null;
+  const isInitialState = chatHistory.length === 0 && exercise === null && learningPath === null;
 
   return (
     <div className="flex flex-col h-screen bg-background">
@@ -796,30 +869,49 @@ ${basePrompt}`;
         {isInitialState ? renderInitialView() : renderActiveView()}
       </main>
 
-       {/* Quiz Options Modal */}
-       <Dialog open={isQuizOptionsModalOpen} onOpenChange={setIsQuizOptionsModalOpen}>
+       {/* Exercise Options Modal */}
+       <Dialog open={isExerciseOptionsModalOpen} onOpenChange={setIsExerciseOptionsModalOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Tùy chọn bài tập</DialogTitle>
             <DialogDescription>
-              Chọn số lượng câu hỏi và độ khó cho bài tập của bạn.
+              Chọn loại bài tập, số lượng câu hỏi và độ khó.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
-            <div className="grid grid-cols-4 items-center gap-4">
-              <Label htmlFor="num-questions" className="text-right">
-                Số câu hỏi
-              </Label>
-              <Input
-                id="num-questions"
-                type="number"
-                value={numQuestions}
-                onChange={(e) => setNumQuestions(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                className="col-span-3"
-                min="1"
-                max="10"
-              />
+             <div className="grid grid-cols-4 items-center gap-4">
+                <Label className="text-right">Loại bài tập</Label>
+                <RadioGroup
+                    value={exerciseType}
+                    onValueChange={(value: ExerciseType) => setExerciseType(value)}
+                    className="col-span-3 flex space-x-4"
+                >
+                    <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="multiple_choice" id="et1" />
+                        <Label htmlFor="et1">Trắc nghiệm</Label>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="essay" id="et2" />
+                        <Label htmlFor="et2">Tự luận</Label>
+                    </div>
+                </RadioGroup>
             </div>
+            {exerciseType === 'multiple_choice' && (
+                <div className="grid grid-cols-4 items-center gap-4">
+                  <Label htmlFor="num-questions" className="text-right">
+                    Số câu hỏi
+                  </Label>
+                  <Input
+                    id="num-questions"
+                    type="number"
+                    value={numQuestions}
+                    onChange={(e) => setNumQuestions(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    className="col-span-3"
+                    min="1"
+                    max="10"
+                  />
+                </div>
+            )}
             <div className="grid grid-cols-4 items-center gap-4">
               <Label className="text-right">Độ khó</Label>
               <RadioGroup
