@@ -6,13 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2 } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession, type GenerateContentResult } from 'firebase/ai';
+import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession, type GenerateContentResult, type Part, type GenerateContentStreamResult } from 'firebase/ai';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
 import {
@@ -29,6 +29,8 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import Image from 'next/image';
+import { useToast } from "@/hooks/use-toast";
 
 
 const firebaseConfig = {
@@ -48,10 +50,17 @@ type PathLength = 'Tóm tắt (3-4 bước)' | 'Tiêu chuẩn (5-6 bước)' | '
 type LearnerLevel = 'Người mới bắt đầu' | 'Người có kiến thức cơ bản' | 'Người muốn tìm hiểu nâng cao';
 type ExerciseType = 'multiple_choice' | 'essay';
 
+interface FileAttachment {
+  dataUrl: string;
+  mimeType: string;
+  name: string;
+}
+
 interface ChatMessage {
   id: string;
   role: ChatRole;
   content: string;
+  attachment?: FileAttachment;
 }
 
 interface QuizQuestion {
@@ -87,6 +96,7 @@ export default function ChatbotPage() {
     message: 'Đang khởi tạo...',
   });
   const [isLoading, setIsLoading] = useState(false);
+  const { toast } = useToast();
   
   const [currentView, setCurrentView] = useState<ViewType>('chat');
   
@@ -119,6 +129,10 @@ export default function ChatbotPage() {
   const [pathTopic, setPathTopic] = useState('');
   const [pathLength, setPathLength] = useState<PathLength>('Tiêu chuẩn (5-6 bước)');
   const [learnerLevel, setLearnerLevel] = useState<LearnerLevel>('Người có kiến thức cơ bản');
+  
+  // File Attachment State
+  const [fileAttachment, setFileAttachment] = useState<FileAttachment | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
 
   const modelRef = useRef<GenerativeModel | null>(null);
@@ -156,7 +170,7 @@ export default function ChatbotPage() {
         appRef.current = initializeApp(firebaseConfig);
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash' });
+      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash-preview-0514' });
       modelRef.current = model;
       chatSessionRef.current = model.startChat();
       
@@ -224,8 +238,36 @@ export default function ChatbotPage() {
     setCurrentView('chat');
   };
 
+  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Check file size (e.g., 4MB limit for Gemini)
+    if (file.size > 4 * 1024 * 1024) {
+      toast({
+        variant: "destructive",
+        title: "Tệp quá lớn",
+        description: "Vui lòng chọn tệp có dung lượng nhỏ hơn 4MB.",
+      });
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      setFileAttachment({
+        dataUrl: reader.result as string,
+        mimeType: file.type,
+        name: file.name,
+      });
+    };
+    reader.readAsDataURL(file);
+    // Reset file input to allow re-uploading the same file
+    event.target.value = "";
+  };
+
+
   const handleStandardSubmit = async () => {
-    if (!prompt.trim() || isLoading) return;
+    if ((!prompt.trim() && !fileAttachment) || isLoading) return;
   
     setCurrentView('chat');
     clearExerciseState();
@@ -233,22 +275,46 @@ export default function ChatbotPage() {
     setIsLoading(true);
     
     const currentPrompt = prompt;
+    const currentAttachment = fileAttachment;
     setPrompt('');
+    setFileAttachment(null);
     
     const userMessageId = `user-${Date.now()}`;
     const modelMessageId = `model-${Date.now()}`;
 
     setChatHistory(prev => [
       ...prev,
-      { id: userMessageId, role: 'user', content: currentPrompt },
+      { id: userMessageId, role: 'user', content: currentPrompt, attachment: currentAttachment || undefined },
       { id: modelMessageId, role: 'model', content: '' } // Placeholder
     ]);
     
     try {
-      if (!chatSessionRef.current) throw new Error("Phiên chat chưa được khởi tạo.");
+      if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
       
-      const resultStream = await chatSessionRef.current.sendMessageStream(currentPrompt);
+      const parts: Part[] = [{ text: currentPrompt }];
+      if (currentAttachment) {
+        parts.unshift({
+          inlineData: {
+            data: currentAttachment.dataUrl.split(',')[1],
+            mimeType: currentAttachment.mimeType,
+          },
+        });
+      }
 
+      let resultStream: GenerateContentStreamResult;
+
+      // Use generateContentStream for multimodal input. This doesn't use the chat session history directly.
+      // We are managing history manually on the client side.
+      if (currentAttachment) {
+         resultStream = await modelRef.current.generateContentStream(parts);
+      } else {
+        // Fallback to chat session if no attachment for conversation history
+        if (!chatSessionRef.current) {
+          chatSessionRef.current = modelRef.current.startChat();
+        }
+        resultStream = await chatSessionRef.current.sendMessageStream(currentPrompt);
+      }
+      
       let responseText = "";
       for await (const chunk of resultStream.stream) {
         const chunkText = chunk.text();
@@ -713,8 +779,18 @@ export default function ChatbotPage() {
               className={`prose dark:prose-invert max-w-none prose-p:my-2 prose-headings:my-3 ${
                 msg.role === 'user' ? 'max-w-xl bg-primary text-primary-foreground p-3 rounded-lg' : 'w-full'
               }`}
-              dangerouslySetInnerHTML={{ __html: msg.content }}
-            />
+            >
+              {msg.attachment?.mimeType.startsWith("image/") && (
+                <Image
+                  src={msg.attachment.dataUrl}
+                  alt="Attachment"
+                  width={300}
+                  height={300}
+                  className="rounded-md mb-2"
+                />
+              )}
+              <div dangerouslySetInnerHTML={{ __html: msg.content }} />
+            </div>
             {msg.role === 'user' && <User className="h-6 w-6 text-muted-foreground flex-shrink-0 mt-1" />}
           </div>
         ))}
@@ -870,6 +946,40 @@ export default function ChatbotPage() {
 
   const renderInputArea = () => (
       <div className="space-y-4">
+        {fileAttachment && (
+            <div className="relative p-2 border rounded-md bg-muted/50">
+              <div className="flex items-center gap-3">
+                {fileAttachment.mimeType.startsWith("image/") ? (
+                  <Image
+                    src={fileAttachment.dataUrl}
+                    alt={fileAttachment.name}
+                    width={40}
+                    height={40}
+                    className="rounded-md object-cover"
+                  />
+                ) : (
+                  <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted">
+                    <FileIcon className="h-6 w-6" />
+                  </div>
+                )}
+                <div className="flex-1 text-sm truncate">
+                  <p className="font-medium">{fileAttachment.name}</p>
+                  <p className="text-muted-foreground">
+                    {(fileAttachment.dataUrl.length * 0.75 / 1024).toFixed(2)} KB
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="absolute top-1 right-1 h-6 w-6"
+                onClick={() => setFileAttachment(null)}
+              >
+                <X className="h-4 w-4" />
+                <span className="sr-only">Xóa tệp</span>
+              </Button>
+            </div>
+        )}
         <div className="relative">
           <Textarea
               id="promptInput"
@@ -878,7 +988,7 @@ export default function ChatbotPage() {
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               disabled={isLoading}
-              className="text-base pr-12"
+              className="text-base pr-20"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault();
@@ -886,19 +996,38 @@ export default function ChatbotPage() {
                 }
               }}
           />
-          <Button 
-            size="icon" 
-            className="absolute right-2 top-2 h-8 w-8"
-            onClick={handleStandardSubmit}
-            disabled={isLoading || !prompt.trim()}
-          >
-            <Send className="h-4 w-4"/>
-          </Button>
+          <div className="absolute right-2 top-2 flex gap-1">
+             <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isLoading}
+                title="Đính kèm tệp"
+              >
+                <Paperclip className="h-4 w-4" />
+              </Button>
+              <input
+                type="file"
+                ref={fileInputRef}
+                onChange={handleFileChange}
+                className="hidden"
+                accept="image/*,application/pdf,.txt,.csv"
+              />
+              <Button
+                size="icon"
+                className="h-8 w-8"
+                onClick={handleStandardSubmit}
+                disabled={isLoading || (!prompt.trim() && !fileAttachment)}
+              >
+                <Send className="h-4 w-4"/>
+              </Button>
+           </div>
         </div>
         <div className="flex flex-col sm:flex-row gap-2">
             <Button
                 onClick={handleStandardSubmit}
-                disabled={isLoading || !prompt.trim()}
+                disabled={isLoading || (!prompt.trim() && !fileAttachment)}
                 className="w-full"
             >
                 {isLoading && currentView === 'chat' ? 'Đang trả lời...' : 'Gửi câu hỏi'}
@@ -1082,5 +1211,3 @@ export default function ChatbotPage() {
     </div>
   );
 }
-
-    
