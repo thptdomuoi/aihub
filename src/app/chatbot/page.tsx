@@ -15,6 +15,7 @@ import 'katex/dist/katex.min.css';
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession, type GenerateContentResult } from 'firebase/ai';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import type * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
 import {
   Dialog,
   DialogContent,
@@ -112,7 +113,7 @@ export default function ChatbotPage() {
   const modelRef = useRef<GenerativeModel | null>(null);
   const appRef = useRef<FirebaseApp | null>(null);
   const markedRef = useRef<Marked | null>(null);
-  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const scrollAreaRef = useRef<React.ElementRef<typeof ScrollAreaPrimitive.Root>>(null);
   
   const processKatex = (html: string): string => {
     // Process display mode math $$...$$
@@ -178,9 +179,10 @@ export default function ChatbotPage() {
   }, []);
 
   useEffect(() => {
-    if (scrollAreaRef.current) {
-        scrollAreaRef.current.scrollTo({
-            top: scrollAreaRef.current.scrollHeight,
+    const viewport = scrollAreaRef.current?.querySelector('[data-radix-scroll-area-viewport]');
+    if (viewport) {
+        viewport.scrollTo({
+            top: viewport.scrollHeight,
             behavior: 'smooth',
         });
     }
