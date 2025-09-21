@@ -161,35 +161,6 @@ export default function ChatbotPage() {
       setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy bắt đầu cuộc trò chuyện hoặc tạo bài tập!' });
       
       const marked = new Marked();
-      const renderer = new marked.Renderer();
-      
-      renderer.code = (code, lang) => {
-        const codeString = String(code);
-        if (lang === 'math') {
-          try {
-            return `<p>${katex.renderToString(codeString, { throwOnError: false, displayMode: true })}</p>`;
-          } catch (e) {
-            return `<pre><code>${codeString}</code></pre>`;
-          }
-        }
-        return `<pre><code class="language-${lang}">${codeString}</code></pre>`;
-      };
-      
-      renderer.codespan = (code) => {
-        const codeText = String(code);
-        // Basic check for KaTeX syntax
-        if (codeText.startsWith('$') && codeText.endsWith('$')) {
-            try {
-                const math = codeText.substring(1, codeText.length - 1);
-                return katex.renderToString(math, { throwOnError: false, displayMode: false });
-            } catch (e) {
-                // fall through
-            }
-        }
-        return `<code>${codeText}</code>`;
-      };
-
-      marked.setOptions({ renderer });
       markedRef.current = marked;
     } catch (e: any) {
       console.error('Lỗi khi khởi tạo:', e);
@@ -287,7 +258,7 @@ export default function ChatbotPage() {
     let initialTopic = prompt.trim();
     if (!initialTopic && chatHistory.length > 0) {
         const lastUserMessage = [...chatHistory].reverse().find(m => m.role === 'user');
-        initialTopic = lastUserMessage?.content.replace(/<[^>]*>?/gm, '').substring(0, 100) || "nội dung cuộc trò chuyện";
+        initialTopic = lastUserMessage?.content.replace(/<[^>]*>?/gm, '').substring(0, 100) || "";
     }
     
     setExerciseTopic(initialTopic);
@@ -300,7 +271,7 @@ export default function ChatbotPage() {
     let initialTopic = prompt.trim();
      if (!initialTopic && chatHistory.length > 0) {
         const lastUserMessage = [...chatHistory].reverse().find(m => m.role === 'user');
-        initialTopic = lastUserMessage?.content.replace(/<[^>]*>?/gm, '').substring(0, 100) || "nội dung cuộc trò chuyện";
+        initialTopic = lastUserMessage?.content.replace(/<[^>]*>?/gm, '').substring(0, 100) || "";
     }
     
     setPathTopic(initialTopic);
@@ -309,11 +280,16 @@ export default function ChatbotPage() {
 
   const createExercise = async () => {
     setIsExerciseOptionsModalOpen(false);
+    setCurrentView('exercise');
 
     let finalTopic = exerciseTopic.trim();
     if (!finalTopic) {
-         setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
-         return;
+         if (chatHistory.length > 0) {
+            finalTopic = "nội dung cuộc trò chuyện";
+         } else {
+            setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
+            return;
+         }
     }
 
     const basePrompt = `Bạn là một AI chuyên tạo ra các bài tập giáo dục.`;
@@ -352,7 +328,6 @@ export default function ChatbotPage() {
     const exercisePrompt = `${basePrompt} ${topicPrompt} ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTail}`;
 
     setIsLoading(true);
-    setCurrentView('exercise');
     clearExerciseState();
     clearLearningPathState();
     setExercise([]); 
@@ -411,11 +386,16 @@ export default function ChatbotPage() {
 
   const createLearningPath = async () => {
     setIsLearningPathModalOpen(false);
+    setCurrentView('learning_path');
     
     let finalTopic = pathTopic.trim();
     if (!finalTopic) {
-        setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo lộ trình.' });
-        return;
+        if (chatHistory.length > 0) {
+            finalTopic = "nội dung cuộc trò chuyện";
+        } else {
+            setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo lộ trình.' });
+            return;
+        }
     }
 
     const basePrompt = `Bạn là một gia sư AI chuyên tạo lộ trình học. Phân tích chủ đề và người học, sau đó tạo một lộ trình học bao gồm ${pathLength}.
@@ -442,7 +422,6 @@ export default function ChatbotPage() {
     const learningPathPrompt = `${topicPrompt} ${basePrompt}`;
 
     setIsLoading(true);
-    setCurrentView('learning_path');
     clearExerciseState();
     clearLearningPathState();
     setLearningPath({ topic: 'Đang tạo...', steps: [] });
@@ -529,6 +508,18 @@ export default function ChatbotPage() {
       setCurrentQuestionIndex(exercise && Array.isArray(exercise) ? exercise.length : null);
     }
   };
+  
+  const renderHtml = (content: string) => {
+      if (!markedRef.current) {
+        return processKatex(content);
+      }
+      try {
+        const html = markedRef.current.parse(content);
+        return processKatex(String(html));
+      } catch (e) {
+        return processKatex(content);
+      }
+  };
 
   const getStatusVariant = (): 'default' | 'destructive' => {
     if (status.type === 'error') return 'destructive';
@@ -571,7 +562,7 @@ export default function ChatbotPage() {
         const question = exercise[currentQuestionIndex];
         return (
             <div className="space-y-4 p-6">
-                <p className="font-semibold text-lg" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(String(markedRef.current.parse(question.question))) : processKatex(question.question) }} />
+                <p className="font-semibold text-lg" dangerouslySetInnerHTML={{ __html: renderHtml(question.question) }} />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {question.options.map((option, index) => {
                         const isSelected = selectedOption === option;
@@ -600,7 +591,7 @@ export default function ChatbotPage() {
                            {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
                            <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                         </div>
-                        <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: markedRef.current ? processKatex(String(markedRef.current.parse(feedback.explanation))) : processKatex(feedback.explanation) }} />
+                        <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: renderHtml(feedback.explanation) }} />
                         <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                            {currentQuestionIndex === exercise.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                         </Button>
@@ -619,7 +610,7 @@ export default function ChatbotPage() {
                     <CardHeader>
                         <CardTitle>Đề bài</CardTitle>
                     </CardHeader>
-                    <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(String(markedRef.current.parse(essay.question))) : processKatex(essay.question) }} />
+                    <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.question) }} />
                 </Card>
                 
                 {!isAnswerVisible && (
@@ -633,7 +624,7 @@ export default function ChatbotPage() {
                         <CardHeader>
                             <CardTitle>Đáp án gợi ý</CardTitle>
                         </CardHeader>
-                        <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(String(markedRef.current.parse(essay.answer))) : processKatex(essay.answer) }}/>
+                        <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.answer) }}/>
                     </Card>
                 )}
                  <Button onClick={handleReturnToChat} variant="outline" className="w-full">
