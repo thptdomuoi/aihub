@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2 } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Marked } from 'marked';
@@ -28,6 +28,7 @@ import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 
 
 const firebaseConfig = {
@@ -182,7 +183,7 @@ export default function ChatbotPage() {
             behavior: 'smooth',
         });
     }
-  }, [chatHistory, isLoading]);
+  }, [chatHistory, isLoading, quiz, learningPath]);
 
 
   const clearQuizState = () => {
@@ -191,10 +192,13 @@ export default function ChatbotPage() {
     setScore(0);
     setFeedback(null);
     setSelectedOption(null);
+  };
+  
+  const clearLearningPathState = () => {
     setLearningPath(null);
     setLessonContents({});
   };
-  
+
   const clearChatState = () => {
     setChatHistory([]);
      if (modelRef.current) {
@@ -205,11 +209,13 @@ export default function ChatbotPage() {
   const handleNewSession = () => {
       clearChatState();
       clearQuizState();
+      clearLearningPathState();
       setCurrentView('chat');
   }
 
   const handleReturnToChat = () => {
     clearQuizState();
+    clearLearningPathState();
     setCurrentView('chat');
   };
 
@@ -218,6 +224,7 @@ export default function ChatbotPage() {
 
     setCurrentView('chat');
     clearQuizState();
+    clearLearningPathState();
     setIsLoading(true);
     const userMessage: ChatMessage = { role: 'user', content: prompt };
     setChatHistory(prev => [...prev, userMessage]);
@@ -300,6 +307,7 @@ ${basePromptTail}`;
     setIsLoading(true);
     setCurrentView('quiz');
     clearQuizState();
+    clearLearningPathState();
     setStatus({ type: 'info', message: `Đang tạo bài tập về "${topic}"...` });
 
     try {
@@ -352,6 +360,7 @@ ${basePromptTail}`;
     setIsLoading(true);
     setCurrentView('learning_path');
     clearQuizState();
+    clearLearningPathState();
     setStatus({ type: 'info', message: `Đang tạo lộ trình học về "${pathTopic}"...` });
     
     try {
@@ -447,21 +456,17 @@ ${basePromptTail}`;
 
     if (currentQuestionIndex >= quiz.length) {
         return (
-            <div className="text-center space-y-4">
+            <div className="text-center space-y-4 p-6">
                 <h3 className="text-2xl font-bold">Hoàn thành!</h3>
                 <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {quiz.length}</span></p>
-                {chatHistory.length > 0 ? (
-                   <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
-                ) : (
-                   <Button onClick={handleNewSession}>Bắt đầu phiên mới</Button>
-                )}
+                <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
             </div>
         );
     }
 
     const question = quiz[currentQuestionIndex];
     return (
-        <div className="space-y-4">
+        <div className="space-y-4 p-6">
             <p className="font-semibold text-lg">{currentQuestionIndex + 1}. {question.question}</p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {question.options.map((option, index) => {
@@ -502,8 +507,16 @@ ${basePromptTail}`;
   };
   
   const renderChatContent = () => {
+    if (chatHistory.length === 0) {
+      return (
+        <div className="p-6 text-center text-muted-foreground">
+          <p>Lịch sử trò chuyện trống.</p>
+          <p>Bắt đầu bằng cách gửi một câu hỏi.</p>
+        </div>
+      );
+    }
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 p-6">
         {chatHistory.map((msg, index) => (
           <div key={index} className={`flex items-start gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
             {msg.role === 'model' && <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />}
@@ -517,7 +530,7 @@ ${basePromptTail}`;
           </div>
         ))}
         {isLoading && currentView === 'chat' && (
-           <div className="flex items-start gap-3">
+           <div className="flex items-start gap-3 p-6">
               <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
               <div className="bg-muted p-3 rounded-lg">
                 <Skeleton className="h-4 w-12" />
@@ -531,7 +544,7 @@ ${basePromptTail}`;
   const renderLearningPathContent = () => {
     if (!learningPath) return null;
     return (
-      <div>
+      <div className="p-6">
         <h2 className="text-2xl font-bold font-headline mb-2">Lộ trình học: {learningPath.topic}</h2>
         <p className="text-muted-foreground mb-6">Nhấn vào từng bước để xem nội dung bài học chi tiết do AI tạo ra.</p>
         <Accordion type="single" collapsible className="w-full" onValueChange={(value) => value && fetchLessonContent(value)}>
@@ -557,32 +570,32 @@ ${basePromptTail}`;
   }
 
   const renderInitialView = () => (
-    <>
-        <div className="text-center mb-8">
-            <h1 className="text-4xl font-bold font-headline tracking-tight">
-              Trợ lý AI
-            </h1>
-            <p className="mt-2 text-lg text-muted-foreground">
-              Đặt câu hỏi, tạo bài tập, và xây dựng lộ trình học tập cho riêng bạn.
-            </p>
-        </div>
-        <Card className="w-full">
-            <CardHeader>
-              <CardTitle>Bắt đầu ngay</CardTitle>
-              <CardDescription>Nhập câu hỏi và nhấn Gửi, hoặc nhập chủ đề và chọn một chức năng AI bên dưới.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              {renderInputArea()}
-            </CardContent>
-        </Card>
-        {status.message && (
-             <Alert variant={getStatusVariant()} className="mt-6">
-                <Terminal className="h-4 w-4" />
-                <AlertTitle>Trạng thái</AlertTitle>
-                <AlertDescription>{status.message}</AlertDescription>
-            </Alert>
-        )}
-    </>
+    <div className="flex-1 flex flex-col items-center justify-center max-w-3xl w-full mx-auto p-4">
+      <div className="text-center mb-8">
+          <h1 className="text-4xl font-bold font-headline tracking-tight">
+            Trợ lý AI
+          </h1>
+          <p className="mt-2 text-lg text-muted-foreground">
+            Đặt câu hỏi, tạo bài tập, và xây dựng lộ trình học tập cho riêng bạn.
+          </p>
+      </div>
+      <Card className="w-full">
+          <CardHeader>
+            <CardTitle>Bắt đầu ngay</CardTitle>
+            <CardDescription>Nhập câu hỏi và nhấn Gửi, hoặc nhập chủ đề và chọn một chức năng AI bên dưới.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {renderInputArea()}
+          </CardContent>
+      </Card>
+      {status.message && (
+            <Alert variant={getStatusVariant()} className="mt-6">
+              <Terminal className="h-4 w-4" />
+              <AlertTitle>Trạng thái</AlertTitle>
+              <AlertDescription>{status.message}</AlertDescription>
+          </Alert>
+      )}
+    </div>
   );
   
   const renderMainContent = () => {
@@ -598,20 +611,56 @@ ${basePromptTail}`;
       }
   }
 
-  const renderChatView = () => (
-    <div className="flex flex-col h-full">
-        <div className="flex items-center justify-between border-b p-4">
-            <h2 className="text-xl font-bold flex items-center gap-2">
-                <BookOpen className="h-5 w-5"/>
-                <span>{currentView === 'learning_path' ? 'Lộ trình học' : 'Trợ lý AI'}</span>
-            </h2>
-            <Button variant="ghost" onClick={handleNewSession}>Cuộc trò chuyện mới</Button>
+  const renderActiveView = () => (
+    <div className="grid md:grid-cols-3 flex-1 gap-6">
+        {/* Left Column */}
+        <div className="md:col-span-1 flex flex-col gap-6">
+            <Card>
+                <CardHeader>
+                    <CardTitle>Bảng điều khiển</CardTitle>
+                    <CardDescription>Nhập yêu cầu của bạn tại đây</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {renderInputArea()}
+                </CardContent>
+            </Card>
+            <Card className="flex-1">
+                 <CardHeader>
+                    <CardTitle>Trạng thái hệ thống</CardTitle>
+                 </CardHeader>
+                 <CardContent>
+                    <Alert variant={getStatusVariant()}>
+                        <Terminal className="h-4 w-4" />
+                        <AlertTitle>{status.type === 'error' ? 'Lỗi' : (status.type === 'success' ? 'Sẵn sàng' : 'Thông tin')}</AlertTitle>
+                        <AlertDescription>{status.message}</AlertDescription>
+                    </Alert>
+                 </CardContent>
+            </Card>
         </div>
-        <ScrollArea className="flex-1 p-6" ref={scrollAreaRef}>
-            {renderMainContent()}
-        </ScrollArea>
-        <div className="border-t p-4 bg-background">
-            {renderInputArea()}
+
+        {/* Right Column */}
+        <div className="md:col-span-2">
+            <Card className="h-full">
+                <div className="flex items-center justify-between border-b p-4">
+                    <h2 className="text-xl font-bold flex items-center gap-2">
+                        {currentView === 'chat' && <Bot className="h-5 w-5"/>}
+                        {currentView === 'quiz' && <BookOpen className="h-5 w-5"/>}
+                        {currentView === 'learning_path' && <Route className="h-5 w-5"/>}
+                        <span>
+                            {currentView === 'chat' && 'Cuộc trò chuyện'}
+                            {currentView === 'quiz' && 'Bài tập trắc nghiệm'}
+                            {currentView === 'learning_path' && 'Lộ trình học'}
+                        </span>
+                    </h2>
+                    <Button variant="ghost" onClick={handleNewSession} size="sm">
+                        <FilePlus2 className="mr-2 h-4 w-4"/>
+                        Phiên mới
+                    </Button>
+                </div>
+                <ScrollArea className="h-[calc(100vh-200px)]" ref={scrollAreaRef}>
+                    {renderMainContent()}
+                </ScrollArea>
+            </Card>
         </div>
     </div>
   );
@@ -621,7 +670,7 @@ ${basePromptTail}`;
         <div className="relative">
           <Textarea
               id="promptInput"
-              rows={2}
+              rows={3}
               placeholder="Ví dụ: Lịch sử của trường THPT Đỗ Mười? hoặc 'Giải thích công thức $E=mc^2$'"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
@@ -636,7 +685,7 @@ ${basePromptTail}`;
           />
           <Button 
             size="icon" 
-            className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8"
+            className="absolute right-2 top-2 h-8 w-8"
             onClick={handleStandardSubmit}
             disabled={isLoading || !prompt.trim()}
           >
@@ -651,19 +700,23 @@ ${basePromptTail}`;
             >
                 {isLoading && currentView === 'chat' ? 'Đang trả lời...' : 'Gửi câu hỏi'}
             </Button>
+        </div>
+        <Separator />
+         <div className="flex flex-col sm:flex-row gap-2">
             <Button
                 onClick={handleOpenQuizOptions}
                 disabled={isLoading}
                 className="w-full"
                 variant="secondary"
             >
+                <BookOpen className="mr-2 h-4 w-4" />
                 {isLoading && currentView === 'quiz' ? 'Đang tạo...' : 'Tạo bài tập'}
             </Button>
             <Button
                 onClick={handleOpenLearningPathOptions}
                 disabled={isLoading}
                 className="w-full"
-                variant="outline"
+                variant="secondary"
             >
                 <Route className="mr-2 h-4 w-4" />
                 {isLoading && currentView === 'learning_path' ? 'Đang tạo...' : 'Lộ trình học'}
@@ -672,20 +725,14 @@ ${basePromptTail}`;
     </div>
   );
   
+  const isInitialState = chatHistory.length === 0 && quiz === null && learningPath === null;
+
   return (
     <div className="flex flex-col h-screen bg-background">
       <Header />
       <main className="flex-1 container mx-auto py-4 px-4 flex flex-col">
         <BackButton />
-        <div className="flex-1 flex flex-col items-center justify-center max-w-3xl w-full mx-auto">
-            {chatHistory.length === 0 && quiz === null && learningPath === null ? (
-                renderInitialView()
-            ) : (
-                <Card className="w-full h-full flex flex-col">
-                    {renderChatView()}
-                </Card>
-            )}
-        </div>
+        {isInitialState ? renderInitialView() : renderActiveView()}
       </main>
 
        {/* Quiz Options Modal */}
