@@ -222,31 +222,56 @@ export default function ChatbotPage() {
     clearExerciseState();
     clearLearningPathState();
     setIsLoading(true);
-    const userMessage: ChatMessage = { role: 'user', content: prompt };
-    setChatHistory(prev => [...prev, userMessage]);
+    
     const currentPrompt = prompt;
     setPrompt('');
+    
+    // Add user message and a placeholder for model response
+    setChatHistory(prev => [
+      ...prev,
+      { role: 'user', content: currentPrompt },
+      { role: 'model', content: '' } // Placeholder
+    ]);
     
     try {
       if (!chatSessionRef.current) throw new Error("Phiên chat chưa được khởi tạo.");
       
-      const result = await chatSessionRef.current.sendMessage(currentPrompt);
-      const responseText = result.response.text();
-      
-      if (markedRef.current) {
-        let html = await markedRef.current.parse(responseText);
-        html = processKatex(String(html));
-        const modelMessage: ChatMessage = { role: 'model', content: html };
-        setChatHistory(prev => [...prev, modelMessage]);
-      } else {
-        const modelMessage: ChatMessage = { role: 'model', content: processKatex(responseText) };
-        setChatHistory(prev => [...prev, modelMessage]);
+      const resultStream = await chatSessionRef.current.sendMessageStream(currentPrompt);
+
+      let responseText = "";
+      for await (const chunk of resultStream.stream) {
+        const chunkText = chunk.text();
+        responseText += chunkText;
+        
+        // Update the last message (model's response) in the chat history
+        setChatHistory(prev => {
+          const newHistory = [...prev];
+          const lastMessageIndex = newHistory.length - 1;
+          if (newHistory[lastMessageIndex] && newHistory[lastMessageIndex].role === 'model') {
+            
+            let html = markedRef.current ? String(markedRef.current.parse(responseText)) : responseText;
+            html = processKatex(html);
+            
+            newHistory[lastMessageIndex].content = html;
+          }
+          return newHistory;
+        });
       }
       
     } catch (error: any) {
       console.error('Lỗi khi gọi Gemini API:', error);
       const errorMessage: ChatMessage = { role: 'model', content: `<p class="text-red-500">Lỗi: ${error.message}</p>` };
-      setChatHistory(prev => [...prev, errorMessage]);
+      // Replace placeholder with error message
+       setChatHistory(prev => {
+          const newHistory = [...prev];
+          const lastMessageIndex = newHistory.length - 1;
+          if (newHistory[lastMessageIndex] && newHistory[lastMessageIndex].role === 'model') {
+             newHistory[lastMessageIndex] = errorMessage;
+          } else {
+             newHistory.push(errorMessage);
+          }
+          return newHistory;
+       });
     } finally {
       setIsLoading(false);
     }
@@ -660,7 +685,7 @@ export default function ChatbotPage() {
             {msg.role === 'user' && <User className="h-6 w-6 text-muted-foreground flex-shrink-0 mt-1" />}
           </div>
         ))}
-        {isLoading && currentView === 'chat' && (
+        {isLoading && currentView === 'chat' && chatHistory[chatHistory.length-1]?.content === '' && (
            <div className="flex items-start gap-3">
               <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
               <div className="w-full">
