@@ -112,6 +112,7 @@ export default function ChatbotPage() {
   // Exercise Options
   const [numQuestions, setNumQuestions] = useState<number>(3);
   const [difficulty, setDifficulty] = useState<Difficulty>('Trung bình');
+  const [exerciseTopic, setExerciseTopic] = useState('');
 
   // Path Options
   const [pathTopic, setPathTopic] = useState('');
@@ -269,26 +270,33 @@ export default function ChatbotPage() {
   };
   
   const handleOpenExerciseOptions = () => {
-      if (isLoading) return;
-      setIsExerciseOptionsModalOpen(true);
+    if (isLoading) return;
+    
+    let initialTopic = prompt.trim();
+    if (!initialTopic && chatHistory.length > 0) {
+        initialTopic = "dựa trên cuộc trò chuyện hiện tại";
+    }
+    
+    setExerciseTopic(initialTopic);
+    setIsExerciseOptionsModalOpen(true);
   }
   
   const handleOpenLearningPathOptions = () => {
     if (isLoading) return;
     
-    if (chatHistory.length > 0) {
-        setPathTopic("dựa trên cuộc trò chuyện hiện tại");
-    } else {
-        setPathTopic(prompt);
+    let initialTopic = prompt.trim();
+    if (!initialTopic && chatHistory.length > 0) {
+        initialTopic = "dựa trên cuộc trò chuyện hiện tại";
     }
     
+    setPathTopic(initialTopic);
     setIsLearningPathModalOpen(true);
   };
 
   const createExercise = async () => {
     setIsExerciseOptionsModalOpen(false);
 
-    let topic = "";
+    let finalTopic = exerciseTopic.trim();
     let exercisePrompt = "";
 
     const multipleChoicePromptTail = `
@@ -320,9 +328,8 @@ export default function ChatbotPage() {
 \`\`\``;
 
 
-    if (chatHistory.length > 0) {
-        topic = "nội dung cuộc trò chuyện";
-        // Strip HTML for the prompt and create a clean string representation
+    if (finalTopic === "dựa trên cuộc trò chuyện hiện tại" && chatHistory.length > 0) {
+        finalTopic = "nội dung cuộc trò chuyện";
         const conversationString = chatHistory
             .map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`)
             .join('\n');
@@ -333,8 +340,11 @@ ${conversationString}
 ---
 ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTail}`;
     } else {
-        topic = prompt.trim() || 'lịch sử Việt Nam'; // Default topic if prompt is empty
-        exercisePrompt = `You are an expert history teacher. Create an exercise about "${topic}".
+        if (!finalTopic) {
+             setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
+             return;
+        }
+        exercisePrompt = `You are an expert history teacher. Create an exercise about "${finalTopic}".
         ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTail}`;
     }
 
@@ -342,9 +352,8 @@ ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTai
     setCurrentView('exercise');
     clearExerciseState();
     clearLearningPathState();
-    // Force transition to 2-column view immediately by setting a temporary non-null value
     setExercise([]); 
-    setStatus({ type: 'info', message: `Đang tạo bài tập về "${topic}"...` });
+    setStatus({ type: 'info', message: `Đang tạo bài tập về "${finalTopic}"...` });
 
     try {
         if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
@@ -371,7 +380,7 @@ ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTai
         }
         setStatus({ type: 'error', message: errorMessage });
         setCurrentView('chat'); 
-        setExercise(null); // Reset on error to allow returning to initial view if needed
+        setExercise(null);
     } finally {
         setIsLoading(false);
     }
@@ -875,10 +884,22 @@ ${basePrompt}`;
           <DialogHeader>
             <DialogTitle>Tùy chọn bài tập</DialogTitle>
             <DialogDescription>
-              Chọn loại bài tập, số lượng câu hỏi và độ khó.
+              Nhập chủ đề và chọn các tùy chọn để AI tạo ra một bài tập cho bạn.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-4 py-4">
+             <div className="grid grid-cols-4 items-center gap-4">
+                <Label htmlFor="exercise-topic" className="text-right">
+                    Chủ đề
+                </Label>
+                <Input
+                    id="exercise-topic"
+                    value={exerciseTopic}
+                    onChange={(e) => setExerciseTopic(e.target.value)}
+                    className="col-span-3"
+                    placeholder="Ví dụ: Lịch sử Việt Nam"
+                />
+            </div>
              <div className="grid grid-cols-4 items-center gap-4">
                 <Label className="text-right">Loại bài tập</Label>
                 <RadioGroup
@@ -935,7 +956,7 @@ ${basePrompt}`;
             </div>
           </div>
           <DialogFooter>
-            <Button onClick={createExercise}>Bắt đầu</Button>
+            <Button onClick={createExercise} disabled={!exerciseTopic.trim()}>Bắt đầu</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -960,7 +981,6 @@ ${basePrompt}`;
                 onChange={(e) => setPathTopic(e.target.value)}
                 className="col-span-3"
                 placeholder="Ví dụ: Định lý Pythagoras"
-                disabled={pathTopic === "dựa trên cuộc trò chuyện hiện tại"}
               />
             </div>
              <div className="grid grid-cols-4 items-center gap-4">
