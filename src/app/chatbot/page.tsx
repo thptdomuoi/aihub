@@ -123,7 +123,7 @@ export default function ChatbotPage() {
   const modelRef = useRef<GenerativeModel | null>(null);
   const appRef = useRef<FirebaseApp | null>(null);
   const markedRef = useRef<Marked | null>(null);
-  const scrollAreaRef = useRef<React.ElementRef<typeof ScrollAreaPrimitive.Root>>(null);
+  const scrollAreaRef = useRef<ScrollAreaPrimitive.ScrollAreaElement>(null);
   
   const processKatex = (html: string): string => {
     // Process display mode math $$...$$
@@ -176,7 +176,17 @@ export default function ChatbotPage() {
       };
       
       renderer.codespan = (code) => {
-        return `<code>${String(code)}</code>`;
+        const codeText = String(code);
+        // Basic check for KaTeX syntax
+        if (codeText.startsWith('$') && codeText.endsWith('$')) {
+            try {
+                const math = codeText.substring(1, codeText.length - 1);
+                return katex.renderToString(math, { throwOnError: false, displayMode: false });
+            } catch (e) {
+                // fall through
+            }
+        }
+        return `<code>${codeText}</code>`;
       };
 
       marked.setOptions({ renderer });
@@ -188,12 +198,14 @@ export default function ChatbotPage() {
   }, []);
 
   useEffect(() => {
-    const viewport = scrollAreaRef.current?.querySelector('[data-radix-scroll-area-viewport]');
-    if (viewport) {
-        viewport.scrollTo({
-            top: viewport.scrollHeight,
-            behavior: 'smooth',
-        });
+    if (scrollAreaRef.current) {
+      const viewport = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]');
+      if (viewport) {
+          viewport.scrollTo({
+              top: viewport.scrollHeight,
+              behavior: 'smooth',
+          });
+      }
     }
   }, [chatHistory, isLoading, exercise, learningPath]);
 
@@ -252,7 +264,7 @@ export default function ChatbotPage() {
       
       if (markedRef.current) {
         let html = await markedRef.current.parse(responseText);
-        html = processKatex(html);
+        html = processKatex(String(html));
         const modelMessage: ChatMessage = { role: 'model', content: html };
         setChatHistory(prev => [...prev, modelMessage]);
       } else {
@@ -274,7 +286,8 @@ export default function ChatbotPage() {
     
     let initialTopic = prompt.trim();
     if (!initialTopic && chatHistory.length > 0) {
-        initialTopic = "dựa trên cuộc trò chuyện hiện tại";
+        const lastUserMessage = [...chatHistory].reverse().find(m => m.role === 'user');
+        initialTopic = lastUserMessage?.content.replace(/<[^>]*>?/gm, '').substring(0, 100) || "nội dung cuộc trò chuyện";
     }
     
     setExerciseTopic(initialTopic);
@@ -285,8 +298,9 @@ export default function ChatbotPage() {
     if (isLoading) return;
     
     let initialTopic = prompt.trim();
-    if (!initialTopic && chatHistory.length > 0) {
-        initialTopic = "dựa trên cuộc trò chuyện hiện tại";
+     if (!initialTopic && chatHistory.length > 0) {
+        const lastUserMessage = [...chatHistory].reverse().find(m => m.role === 'user');
+        initialTopic = lastUserMessage?.content.replace(/<[^>]*>?/gm, '').substring(0, 100) || "nội dung cuộc trò chuyện";
     }
     
     setPathTopic(initialTopic);
@@ -297,14 +311,22 @@ export default function ChatbotPage() {
     setIsExerciseOptionsModalOpen(false);
 
     let finalTopic = exerciseTopic.trim();
-    let exercisePrompt = "";
+    if (!finalTopic) {
+         setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
+         return;
+    }
+
+    const basePrompt = `Bạn là một AI chuyên tạo ra các bài tập giáo dục.`;
+    const topicPrompt = (chatHistory.length > 0 && finalTopic === "nội dung cuộc trò chuyện")
+        ? `Dựa trên lịch sử cuộc trò chuyện sau: "${chatHistory.map(m => m.content.replace(/<[^>]*>?/gm, '')).join('; ')}".`
+        : `Về chủ đề: "${finalTopic}".`;
 
     const multipleChoicePromptTail = `
     Tạo ${numQuestions} câu hỏi trắc nghiệm với độ khó ${difficulty}.
-    Your response MUST be ONLY the JSON code block. DO NOT include any text before or after the JSON block.
-    The structure MUST be a valid JSON array of objects. Each object must have "question", "options" (an array of 4 strings), "answer" (the full correct option text), and "explanation".
-    The "explanation" MUST be in Vietnamese and provide a detailed, insightful reason why the answer is correct.
-    Example: \`\`\`json
+    PHẢN HỒI CỦA BẠN BẮT BUỘC CHỈ LÀ MỘT KHỐI MÃ JSON DUY NHẤT. TUYỆT ĐỐI KHÔNG thêm bất kỳ văn bản giới thiệu, kết luận hay giải thích nào bên ngoài khối mã.
+    Cấu trúc PHẢI là một mảng JSON hợp lệ của các đối tượng. Mỗi đối tượng phải có các khóa: "question", "options" (một mảng gồm 4 chuỗi), "answer" (chuỗi đáp án đúng đầy đủ), và "explanation".
+    Giá trị của "explanation" BẮT BUỘC bằng tiếng Việt và cung cấp lý do chi tiết, sâu sắc tại sao câu trả lời đó đúng.
+    VÍ DỤ:\n\`\`\`json
 [
   {
     "question": "Vị vua nào đã dời đô từ Hoa Lư về thành Đại La và đổi tên thành Thăng Long?",
@@ -317,36 +339,17 @@ export default function ChatbotPage() {
 
     const essayPromptTail = `
     Tạo một đề bài tự luận với độ khó ${difficulty}.
-    Your response MUST be ONLY the JSON code block. DO NOT include any text before or after the JSON block.
-    The structure MUST be a valid JSON object with a "question" key and an "answer" key.
-    The "answer" MUST be in Vietnamese and provide a detailed, insightful suggested answer for a student.
-    Example: \`\`\`json
+    PHẢN HỒI CỦA BẠN BẮT BUỘC CHỈ LÀ MỘT KHỐI MÃ JSON DUY NHẤT. TUYỆT ĐỐI KHÔNG thêm bất kỳ văn bản giới thiệu, kết luận hay giải thích nào bên ngoài khối mã.
+    Cấu trúc PHẢI là một đối tượng JSON hợp lệ với khóa "question" và khóa "answer".
+    Giá trị của "answer" BẮT BUỘC bằng tiếng Việt và cung cấp một đáp án gợi ý chi tiết, sâu sắc cho học sinh.
+    VÍ DỤ:\n\`\`\`json
 {
   "question": "Phân tích ý nghĩa của việc dời đô từ Hoa Lư về Thăng Long của vua Lý Thái Tổ.",
   "answer": "Việc dời đô của Lý Thái Tổ không chỉ là một quyết định địa lý mà còn mang ý nghĩa chính trị và văn hóa sâu sắc. Về mặt chính trị, nó khẳng định sự tự chủ của quốc gia, thoát khỏi địa thế phòng thủ ở vùng núi Hoa Lư để hướng ra một trung tâm đồng bằng rộng lớn, thuận lợi cho việc phát triển kinh tế và giao thương. Về văn hóa, tên gọi 'Thăng Long' (Rồng bay lên) thể hiện khát vọng về một quốc gia phát triển hưng thịnh."
 }
 \`\`\``;
 
-
-    if (finalTopic === "dựa trên cuộc trò chuyện hiện tại" && chatHistory.length > 0) {
-        finalTopic = "nội dung cuộc trò chuyện";
-        const conversationString = chatHistory
-            .map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`)
-            .join('\n');
-        exercisePrompt = `You are an expert in creating educational content. Based on the following conversation, create an exercise.
-Conversation History:
----
-${conversationString}
----
-${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTail}`;
-    } else {
-        if (!finalTopic) {
-             setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
-             return;
-        }
-        exercisePrompt = `You are an expert history teacher. Create an exercise about "${finalTopic}".
-        ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTail}`;
-    }
+    const exercisePrompt = `${basePrompt} ${topicPrompt} ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTail}`;
 
     setIsLoading(true);
     setCurrentView('exercise');
@@ -360,7 +363,6 @@ ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTai
         const result = await modelRef.current.generateContent(exercisePrompt);
         let text = result.response.text();
 
-        // Enhanced JSON extraction
         let jsonString = text;
         const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
         const match = text.match(jsonRegex);
@@ -368,16 +370,15 @@ ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTai
         if (match && match[1]) {
             jsonString = match[1];
         } else {
-            // If no markdown block, try to find the first '{' or '[' and the last '}' or ']'
-            const startIndex = jsonString.indexOf('{');
-            const endIndex = jsonString.lastIndexOf('}');
-            const arrayStartIndex = jsonString.indexOf('[');
-            const arrayEndIndex = jsonString.lastIndexOf(']');
+            const firstBracket = jsonString.indexOf('[');
+            const lastBracket = jsonString.lastIndexOf(']');
+            const firstBrace = jsonString.indexOf('{');
+            const lastBrace = jsonString.lastIndexOf('}');
 
-            if (arrayStartIndex !== -1 && arrayEndIndex !== -1 && arrayStartIndex < arrayEndIndex) {
-                 jsonString = jsonString.substring(arrayStartIndex, arrayEndIndex + 1);
-            } else if (startIndex !== -1 && endIndex !== -1 && startIndex < endIndex) {
-                 jsonString = jsonString.substring(startIndex, endIndex + 1);
+            if (firstBracket !== -1 && lastBracket !== -1 && firstBracket < lastBracket) {
+                jsonString = jsonString.substring(firstBracket, lastBracket + 1);
+            } else if (firstBrace !== -1 && lastBrace !== -1 && firstBrace < lastBrace) {
+                jsonString = jsonString.substring(firstBrace, lastBrace + 1);
             }
         }
         
@@ -389,6 +390,7 @@ ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTai
             }
             setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
         } catch (jsonError) {
+             console.error("Lỗi phân tích JSON:", jsonError, "\nChuỗi gốc:", text, "\nChuỗi đã trích xuất:", jsonString);
              throw new Error("AI không trả về định dạng JSON hợp lệ.");
         }
 
@@ -411,7 +413,10 @@ ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTai
     setIsLearningPathModalOpen(false);
     
     let finalTopic = pathTopic.trim();
-    let learningPathPrompt = "";
+    if (!finalTopic) {
+        setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo lộ trình.' });
+        return;
+    }
 
     const basePrompt = `Bạn là một gia sư AI chuyên tạo lộ trình học. Phân tích chủ đề và người học, sau đó tạo một lộ trình học bao gồm ${pathLength}.
     You MUST wrap your entire response in a 'json' markdown code block.
@@ -429,27 +434,12 @@ ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTai
       ]
     }
     \`\`\``;
+    
+    const topicPrompt = (chatHistory.length > 0 && finalTopic === "nội dung cuộc trò chuyện")
+        ? `Dựa trên lịch sử cuộc trò chuyện sau, hãy xác định chủ đề chính và tạo lộ trình học cho một "${learnerLevel}". Conversation History: --- ${chatHistory.map(m => m.content.replace(/<[^>]*>?/gm, '')).join('; ')} ---`
+        : `Chủ đề: "${finalTopic}". Trình độ người học: "${learnerLevel}".`;
 
-    if (pathTopic === "dựa trên cuộc trò chuyện hiện tại" && chatHistory.length > 0) {
-        finalTopic = "nội dung cuộc trò chuyện";
-        const conversationString = chatHistory
-            .map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`)
-            .join('\n');
-        learningPathPrompt = `Dựa trên cuộc trò chuyện sau, hãy xác định chủ đề chính và tạo lộ trình học cho một "${learnerLevel}".
-Conversation History:
----
-${conversationString}
----
-${basePrompt}`;
-    } else {
-        if (!finalTopic) {
-            setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo lộ trình.' });
-            return;
-        }
-        learningPathPrompt = `Chủ đề: "${finalTopic}".
-Trình độ người học: "${learnerLevel}".
-${basePrompt}`;
-    }
+    const learningPathPrompt = `${topicPrompt} ${basePrompt}`;
 
     setIsLoading(true);
     setCurrentView('learning_path');
@@ -502,7 +492,7 @@ ${basePrompt}`;
         const result: GenerateContentResult = await modelRef.current.generateContent(lessonPrompt);
         const text = result.response.text();
         let html = await markedRef.current?.parse(text) || text;
-        html = processKatex(html);
+        html = processKatex(String(html));
 
         setLessonContents(prev => ({ ...prev, [step]: { isLoading: false, content: html } }));
 
@@ -581,7 +571,7 @@ ${basePrompt}`;
         const question = exercise[currentQuestionIndex];
         return (
             <div className="space-y-4 p-6">
-                <p className="font-semibold text-lg">{currentQuestionIndex + 1}. {question.question}</p>
+                <p className="font-semibold text-lg" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(String(markedRef.current.parse(question.question))) : processKatex(question.question) }} />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {question.options.map((option, index) => {
                         const isSelected = selectedOption === option;
@@ -610,7 +600,7 @@ ${basePrompt}`;
                            {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
                            <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                         </div>
-                        <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: markedRef.current ? processKatex(markedRef.current.parse(feedback.explanation)) : processKatex(feedback.explanation) }} />
+                        <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: markedRef.current ? processKatex(String(markedRef.current.parse(feedback.explanation))) : processKatex(feedback.explanation) }} />
                         <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                            {currentQuestionIndex === exercise.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                         </Button>
@@ -629,7 +619,7 @@ ${basePrompt}`;
                     <CardHeader>
                         <CardTitle>Đề bài</CardTitle>
                     </CardHeader>
-                    <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(markedRef.current.parse(essay.question)) : processKatex(essay.question) }} />
+                    <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(String(markedRef.current.parse(essay.question))) : processKatex(essay.question) }} />
                 </Card>
                 
                 {!isAnswerVisible && (
@@ -643,7 +633,7 @@ ${basePrompt}`;
                         <CardHeader>
                             <CardTitle>Đáp án gợi ý</CardTitle>
                         </CardHeader>
-                        <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(markedRef.current.parse(essay.answer)) : processKatex(essay.answer) }}/>
+                        <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: markedRef.current ? processKatex(String(markedRef.current.parse(essay.answer))) : processKatex(essay.answer) }}/>
                     </Card>
                 )}
                  <Button onClick={handleReturnToChat} variant="outline" className="w-full">
