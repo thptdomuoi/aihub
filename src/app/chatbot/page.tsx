@@ -533,10 +533,10 @@ ${basePromptTail}`;
           </div>
         ))}
         {isLoading && currentView === 'chat' && (
-           <div className="flex items-start gap-3 p-6">
+           <div className="flex items-start gap-3">
               <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
               <div className="w-full">
-                <Skeleton className="h-4 w-12" />
+                <p className="text-primary animate-pulse">AI đang soạn câu trả lời...</p>
               </div>
            </div>
         )}
@@ -562,7 +562,11 @@ ${basePromptTail}`;
                 </div>
               </AccordionTrigger>
               <AccordionContent className="px-2">
-                 {lessonContents[step]?.isLoading && <div className="flex items-center gap-2 p-4"><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-48" /></div>}
+                 {lessonContents[step]?.isLoading && (
+                    <div className="p-4 text-primary animate-pulse">
+                        AI đang soạn bài học, vui lòng đợi...
+                    </div>
+                 )}
                  {lessonContents[step]?.content && <div className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: lessonContents[step].content }} />}
               </AccordionContent>
             </AccordionItem>
