@@ -165,6 +165,7 @@ export default function ChatbotPage() {
       };
       
       renderer.codespan = (code) => {
+        // Ensure code is always a string before processing
         return `<code>${String(code)}</code>`;
       };
 
@@ -521,8 +522,8 @@ ${basePromptTail}`;
           <div key={index} className={`flex items-start gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
             {msg.role === 'model' && <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />}
             <div
-              className={`max-w-xl p-3 rounded-lg prose dark:prose-invert max-w-none prose-p:my-2 prose-headings:my-3 ${
-                msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+              className={`prose dark:prose-invert max-w-none prose-p:my-2 prose-headings:my-3 ${
+                msg.role === 'user' ? 'max-w-xl bg-primary text-primary-foreground p-3 rounded-lg' : 'w-full'
               }`}
               dangerouslySetInnerHTML={{ __html: msg.content }}
             />
@@ -532,7 +533,7 @@ ${basePromptTail}`;
         {isLoading && currentView === 'chat' && (
            <div className="flex items-start gap-3 p-6">
               <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
-              <div className="bg-muted p-3 rounded-lg">
+              <div className="w-full">
                 <Skeleton className="h-4 w-12" />
               </div>
            </div>
