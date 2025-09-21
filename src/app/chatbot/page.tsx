@@ -170,7 +170,7 @@ export default function ChatbotPage() {
         appRef.current = initializeApp(firebaseConfig);
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash-preview-0514' });
+      const model = getGenerativeModel(ai, { model: 'gemini-2.5-flash' });
       modelRef.current = model;
       chatSessionRef.current = model.startChat();
       
@@ -984,7 +984,7 @@ export default function ChatbotPage() {
           <Textarea
               id="promptInput"
               rows={3}
-              placeholder="Ví dụ: Lịch sử của trường THPT Đỗ Mười? hoặc 'Giải thích công thức $E=mc^2$'"
+              placeholder="Ví dụ: Lịch sử AI? hoặc Giải thích công thức E=mc^2"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               disabled={isLoading}
@@ -1023,15 +1023,6 @@ export default function ChatbotPage() {
                 <Send className="h-4 w-4"/>
               </Button>
            </div>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-            <Button
-                onClick={handleStandardSubmit}
-                disabled={isLoading || (!prompt.trim() && !fileAttachment)}
-                className="w-full"
-            >
-                {isLoading && currentView === 'chat' ? 'Đang trả lời...' : 'Gửi câu hỏi'}
-            </Button>
         </div>
         <Separator />
          <div className="flex flex-col sm:flex-row gap-2">
