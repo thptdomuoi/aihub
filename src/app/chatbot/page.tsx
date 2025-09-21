@@ -8,7 +8,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2 } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { Marked } from 'marked';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
@@ -266,7 +265,13 @@ export default function ChatbotPage() {
   
   const handleOpenLearningPathOptions = () => {
     if (isLoading) return;
-    setPathTopic(prompt);
+    
+    if (chatHistory.length > 0) {
+        setPathTopic("dựa trên cuộc trò chuyện hiện tại");
+    } else {
+        setPathTopic(prompt);
+    }
+    
     setIsLearningPathModalOpen(true);
   };
 
@@ -294,7 +299,10 @@ export default function ChatbotPage() {
 
     if (chatHistory.length > 0) {
         topic = "nội dung cuộc trò chuyện";
-        const conversationString = chatHistory.map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`).join('\n'); // Strip HTML for the prompt
+        // Strip HTML for the prompt and create a clean string representation
+        const conversationString = chatHistory
+            .map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`)
+            .join('\n');
         exercisePrompt = `You are an expert in summarizing and creating educational content. Based on the following conversation, create a multiple-choice quiz.
 Conversation History:
 ---
@@ -302,8 +310,8 @@ ${conversationString}
 ---
 ${basePromptTail}`;
     } else {
-        topic = prompt.trim() || 'lịch sử Việt Nam';
-        exercisePrompt = `You are an expert history teacher. Create a multiple-choice quiz about ${topic}.
+        topic = prompt.trim() || 'lịch sử Việt Nam'; // Default topic if prompt is empty
+        exercisePrompt = `You are an expert history teacher. Create a multiple-choice quiz about "${topic}".
         ${basePromptTail}`;
     }
 
@@ -327,9 +335,14 @@ ${basePromptTail}`;
         setQuiz(quizData);
         setCurrentQuestionIndex(0);
         setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
-    } catch (error: any) {
+    } catch (error: any)
+    {
         console.error("Lỗi khi xử lý dữ liệu:", error);
-        setStatus({ type: 'error', message: `Không thể tạo: ${error.message}` });
+        let errorMessage = `Không thể tạo: ${error.message}`;
+        if (error.message.includes("JSON")) {
+            errorMessage = "AI đã trả về dữ liệu không hợp lệ. Vui lòng thử lại với một chủ đề khác.";
+        }
+        setStatus({ type: 'error', message: errorMessage });
         setCurrentView('chat'); 
     } finally {
         setIsLoading(false);
@@ -338,12 +351,11 @@ ${basePromptTail}`;
 
   const createLearningPath = async () => {
     setIsLearningPathModalOpen(false);
-    if (!pathTopic.trim()) {
-        setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo lộ trình.' });
-        return;
-    }
+    
+    let finalTopic = pathTopic.trim();
+    let learningPathPrompt = "";
 
-    const learningPathPrompt = `Bạn là một gia sư AI chuyên tạo lộ trình học. Phân tích chủ đề "${pathTopic}" cho một "${learnerLevel}", sau đó tạo một lộ trình học bao gồm ${pathLength}.
+    const basePrompt = `Bạn là một gia sư AI chuyên tạo lộ trình học. Phân tích chủ đề và người học, sau đó tạo một lộ trình học bao gồm ${pathLength}.
     You MUST wrap your entire response in a 'json' markdown code block.
     The structure MUST be a valid JSON object with a "topic" key and a "steps" key, which is an array of strings. Each string is a clear, logical title for a learning step.
     Example: \`\`\`json
@@ -360,11 +372,32 @@ ${basePromptTail}`;
     }
     \`\`\``;
 
+    if (pathTopic === "dựa trên cuộc trò chuyện hiện tại" && chatHistory.length > 0) {
+        finalTopic = "nội dung cuộc trò chuyện";
+        const conversationString = chatHistory
+            .map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`)
+            .join('\n');
+        learningPathPrompt = `Dựa trên cuộc trò chuyện sau, hãy xác định chủ đề chính và tạo lộ trình học cho một "${learnerLevel}".
+Conversation History:
+---
+${conversationString}
+---
+${basePrompt}`;
+    } else {
+        if (!finalTopic) {
+            setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo lộ trình.' });
+            return;
+        }
+        learningPathPrompt = `Chủ đề: "${finalTopic}".
+Trình độ người học: "${learnerLevel}".
+${basePrompt}`;
+    }
+
     setIsLoading(true);
     setCurrentView('learning_path');
     clearQuizState();
     clearLearningPathState();
-    setStatus({ type: 'info', message: `Đang tạo lộ trình học về "${pathTopic}"...` });
+    setStatus({ type: 'info', message: `Đang tạo lộ trình học về "${finalTopic}"...` });
     
     try {
         if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
@@ -814,6 +847,7 @@ ${basePromptTail}`;
                 onChange={(e) => setPathTopic(e.target.value)}
                 className="col-span-3"
                 placeholder="Ví dụ: Định lý Pythagoras"
+                disabled={pathTopic === "dựa trên cuộc trò chuyện hiện tại"}
               />
             </div>
              <div className="grid grid-cols-4 items-center gap-4">
