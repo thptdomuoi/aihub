@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2 } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
-import { Marked } from 'marked';
+import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { initializeApp, type FirebaseApp } from 'firebase/app';
@@ -49,6 +49,7 @@ type LearnerLevel = 'Người mới bắt đầu' | 'Người có kiến thức 
 type ExerciseType = 'multiple_choice' | 'essay';
 
 interface ChatMessage {
+  id: string;
   role: ChatRole;
   content: string;
 }
@@ -126,6 +127,7 @@ export default function ChatbotPage() {
   const scrollAreaRef = useRef<ScrollAreaPrimitive.ScrollAreaElement>(null);
   
   const processKatex = (html: string): string => {
+    html = String(html);
     // Process display mode math $$...$$
     html = html.replace(/\$\$([\s\S]*?)\$\$/g, (match, math) => {
         try {
@@ -154,7 +156,7 @@ export default function ChatbotPage() {
         appRef.current = initializeApp(firebaseConfig);
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, { model: 'gemini-2.5-flash' });
+      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash' });
       modelRef.current = model;
       chatSessionRef.current = model.startChat();
       
@@ -168,8 +170,8 @@ export default function ChatbotPage() {
     }
   }, []);
 
-  useEffect(() => {
-    if (scrollAreaRef.current) {
+  const scrollToBottom = () => {
+     if (scrollAreaRef.current) {
       const viewport = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]');
       if (viewport) {
           viewport.scrollTo({
@@ -178,7 +180,14 @@ export default function ChatbotPage() {
           });
       }
     }
-  }, [chatHistory, isLoading, exercise, learningPath]);
+  }
+
+  useEffect(() => {
+    // Only auto-scroll to bottom while AI is responding
+    if (isLoading) {
+      scrollToBottom();
+    }
+  }, [chatHistory, isLoading]);
 
 
   const clearExerciseState = () => {
@@ -217,7 +226,7 @@ export default function ChatbotPage() {
 
   const handleStandardSubmit = async () => {
     if (!prompt.trim() || isLoading) return;
-
+  
     setCurrentView('chat');
     clearExerciseState();
     clearLearningPathState();
@@ -226,11 +235,13 @@ export default function ChatbotPage() {
     const currentPrompt = prompt;
     setPrompt('');
     
-    // Add user message and a placeholder for model response
+    const userMessageId = `user-${Date.now()}`;
+    const modelMessageId = `model-${Date.now()}`;
+
     setChatHistory(prev => [
       ...prev,
-      { role: 'user', content: currentPrompt },
-      { role: 'model', content: '' } // Placeholder
+      { id: userMessageId, role: 'user', content: currentPrompt },
+      { id: modelMessageId, role: 'model', content: '' } // Placeholder
     ]);
     
     try {
@@ -243,29 +254,39 @@ export default function ChatbotPage() {
         const chunkText = chunk.text();
         responseText += chunkText;
         
-        // Update the last message (model's response) in the chat history
         setChatHistory(prev => {
           const newHistory = [...prev];
-          const lastMessageIndex = newHistory.length - 1;
-          if (newHistory[lastMessageIndex] && newHistory[lastMessageIndex].role === 'model') {
-            
+          const lastMessageIndex = newHistory.findIndex(m => m.id === modelMessageId);
+          if (lastMessageIndex !== -1) {
             let html = markedRef.current ? String(markedRef.current.parse(responseText)) : responseText;
             html = processKatex(html);
-            
             newHistory[lastMessageIndex].content = html;
           }
           return newHistory;
         });
       }
+
+      // After streaming is complete, scroll to the top of the AI's response
+      setTimeout(() => {
+        const messageElement = document.getElementById(modelMessageId);
+        const viewport = scrollAreaRef.current?.querySelector('[data-radix-scroll-area-viewport]');
+        if (messageElement && viewport) {
+            const messageTop = messageElement.offsetTop;
+            const headerOffset = 80; // Approximate height of header/padding
+            viewport.scrollTo({
+                top: messageTop - headerOffset,
+                behavior: 'smooth'
+            });
+        }
+      }, 100);
       
     } catch (error: any) {
       console.error('Lỗi khi gọi Gemini API:', error);
-      const errorMessage: ChatMessage = { role: 'model', content: `<p class="text-red-500">Lỗi: ${error.message}</p>` };
-      // Replace placeholder with error message
+      const errorMessage: ChatMessage = { id: modelMessageId, role: 'model', content: `<p class="text-red-500">Lỗi: ${error.message}</p>` };
        setChatHistory(prev => {
           const newHistory = [...prev];
-          const lastMessageIndex = newHistory.length - 1;
-          if (newHistory[lastMessageIndex] && newHistory[lastMessageIndex].role === 'model') {
+          const lastMessageIndex = newHistory.findIndex(m => m.id === modelMessageId);
+          if (lastMessageIndex !== -1) {
              newHistory[lastMessageIndex] = errorMessage;
           } else {
              newHistory.push(errorMessage);
@@ -276,6 +297,7 @@ export default function ChatbotPage() {
       setIsLoading(false);
     }
   };
+  
   
   const handleOpenExerciseOptions = () => {
     if (isLoading) return;
@@ -313,6 +335,7 @@ export default function ChatbotPage() {
             finalTopic = "nội dung cuộc trò chuyện";
          } else {
             setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
+            setCurrentView('chat');
             return;
          }
     }
@@ -375,9 +398,9 @@ export default function ChatbotPage() {
             const firstBrace = jsonString.indexOf('{');
             const lastBrace = jsonString.lastIndexOf('}');
 
-            if (firstBracket !== -1 && lastBracket !== -1 && firstBracket < lastBracket) {
+            if (exerciseType === 'multiple_choice' && firstBracket !== -1 && lastBracket !== -1 && firstBracket < lastBracket) {
                 jsonString = jsonString.substring(firstBracket, lastBracket + 1);
-            } else if (firstBrace !== -1 && lastBrace !== -1 && firstBrace < lastBrace) {
+            } else if (exerciseType === 'essay' && firstBrace !== -1 && lastBrace !== -1 && firstBrace < lastBrace) {
                 jsonString = jsonString.substring(firstBrace, lastBrace + 1);
             }
         }
@@ -419,6 +442,7 @@ export default function ChatbotPage() {
             finalTopic = "nội dung cuộc trò chuyện";
         } else {
             setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo lộ trình.' });
+            setCurrentView('chat');
             return;
         }
     }
@@ -493,12 +517,21 @@ export default function ChatbotPage() {
     
     try {
         if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
-        const result: GenerateContentResult = await modelRef.current.generateContent(lessonPrompt);
-        const text = result.response.text();
-        let html = await markedRef.current?.parse(text) || text;
-        html = processKatex(String(html));
+        const resultStream = await modelRef.current.generateContentStream(lessonPrompt);
+        
+        let responseText = "";
+        for await (const chunk of resultStream.stream) {
+            const chunkText = chunk.text();
+            responseText += chunkText;
 
-        setLessonContents(prev => ({ ...prev, [step]: { isLoading: false, content: html } }));
+            let html = markedRef.current ? String(markedRef.current.parse(responseText)) : responseText;
+            html = processKatex(html);
+            setLessonContents(prev => ({ ...prev, [step]: { isLoading: true, content: html } }));
+        }
+
+        let finalHtml = markedRef.current ? String(markedRef.current.parse(responseText)) : responseText;
+        finalHtml = processKatex(finalHtml);
+        setLessonContents(prev => ({ ...prev, [step]: { isLoading: false, content: finalHtml } }));
 
     } catch (error: any) {
         console.error(`Lỗi khi tải bài học cho "${step}":`, error);
@@ -536,13 +569,13 @@ export default function ChatbotPage() {
   
   const renderHtml = (content: string) => {
       if (!markedRef.current) {
-        return processKatex(content);
+        return processKatex(String(content));
       }
       try {
-        const html = markedRef.current.parse(content);
+        const html = markedRef.current.parse(String(content));
         return processKatex(String(html));
       } catch (e) {
-        return processKatex(content);
+        return processKatex(String(content));
       }
   };
 
@@ -674,7 +707,7 @@ export default function ChatbotPage() {
     return (
       <div className="space-y-4 p-6">
         {chatHistory.map((msg, index) => (
-          <div key={index} className={`flex items-start gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
+          <div key={msg.id} id={msg.id} className={`flex items-start gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
             {msg.role === 'model' && <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />}
             <div
               className={`prose dark:prose-invert max-w-none prose-p:my-2 prose-headings:my-3 ${
@@ -685,7 +718,7 @@ export default function ChatbotPage() {
             {msg.role === 'user' && <User className="h-6 w-6 text-muted-foreground flex-shrink-0 mt-1" />}
           </div>
         ))}
-        {isLoading && currentView === 'chat' && chatHistory[chatHistory.length-1]?.content === '' && (
+        {isLoading && currentView === 'chat' && chatHistory.length > 0 && chatHistory[chatHistory.length - 1]?.role === 'model' && chatHistory[chatHistory.length-1]?.content === '' && (
            <div className="flex items-start gap-3">
               <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />
               <div className="w-full">
@@ -1049,3 +1082,5 @@ export default function ChatbotPage() {
     </div>
   );
 }
+
+    
