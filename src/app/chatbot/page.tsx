@@ -301,29 +301,29 @@ export default function ChatbotPage() {
 
     const multipleChoicePromptTail = `
     Tạo ${numQuestions} câu hỏi trắc nghiệm với độ khó ${difficulty}.
-    You MUST wrap your entire response in a 'json' markdown code block.
+    Your response MUST be ONLY the JSON code block. DO NOT include any text before or after the JSON block.
     The structure MUST be a valid JSON array of objects. Each object must have "question", "options" (an array of 4 strings), "answer" (the full correct option text), and "explanation".
-    The "explanation" MUST be in Vietnamese and provide a detailed, insightful reason why the answer is correct, including relevant context, history, or knowledge, as if you are explaining it to a student.
+    The "explanation" MUST be in Vietnamese and provide a detailed, insightful reason why the answer is correct.
     Example: \`\`\`json
 [
   {
     "question": "Vị vua nào đã dời đô từ Hoa Lư về thành Đại La và đổi tên thành Thăng Long?",
     "options": ["Lý Thái Tổ", "Trần Thái Tông", "Lê Lợi", "Ngô Quyền"],
     "answer": "Lý Thái Tổ",
-    "explanation": "Năm 1010, vua Lý Thái Tổ, người sáng lập ra nhà Lý, đã nhận thấy thành Đại La (Hà Nội ngày nay) có vị thế 'rồng cuộn hổ ngồi', rất thuận lợi để trở thành trung tâm chính trị, kinh tế của đất nước. Vì vậy, ông đã quyết định dời đô từ Hoa Lư (Ninh Bình), một vùng đất chỉ có ý nghĩa phòng thủ quân sự, về Đại La và đổi tên thành Thăng Long với ước mong quốc gia sẽ thịnh vượng, bay lên như rồng."
+    "explanation": "Năm 1010, vua Lý Thái Tổ, người sáng lập ra nhà Lý, đã nhận thấy thành Đại La (Hà Nội ngày nay) có vị thế 'rồng cuộn hổ ngồi', rất thuận lợi để trở thành trung tâm chính trị, kinh tế của đất nước. Vì vậy, ông đã quyết định dời đô từ Hoa Lư (Ninh Bình) về Đại La và đổi tên thành Thăng Long với ước mong quốc gia sẽ thịnh vượng."
   }
 ]
 \`\`\``;
 
     const essayPromptTail = `
     Tạo một đề bài tự luận với độ khó ${difficulty}.
-    You MUST wrap your entire response in a 'json' markdown code block.
+    Your response MUST be ONLY the JSON code block. DO NOT include any text before or after the JSON block.
     The structure MUST be a valid JSON object with a "question" key and an "answer" key.
-    The "answer" MUST be in Vietnamese and provide a detailed, insightful suggested answer, as if you are a teacher providing a model answer for a student.
+    The "answer" MUST be in Vietnamese and provide a detailed, insightful suggested answer for a student.
     Example: \`\`\`json
 {
   "question": "Phân tích ý nghĩa của việc dời đô từ Hoa Lư về Thăng Long của vua Lý Thái Tổ.",
-  "answer": "Việc dời đô của Lý Thái Tổ không chỉ là một quyết định địa lý mà còn mang ý nghĩa chính trị và văn hóa sâu sắc. Về mặt chính trị, nó khẳng định sự tự chủ của quốc gia, thoát khỏi địa thế phòng thủ ở vùng núi Hoa Lư để hướng ra một trung tâm đồng bằng rộng lớn, thuận lợi cho việc phát triển kinh tế và giao thương. Về văn hóa, tên gọi 'Thăng Long' (Rồng bay lên) thể hiện khát vọng về một quốc gia phát triển hưng thịnh, mở ra một kỷ nguyên mới cho dân tộc..."
+  "answer": "Việc dời đô của Lý Thái Tổ không chỉ là một quyết định địa lý mà còn mang ý nghĩa chính trị và văn hóa sâu sắc. Về mặt chính trị, nó khẳng định sự tự chủ của quốc gia, thoát khỏi địa thế phòng thủ ở vùng núi Hoa Lư để hướng ra một trung tâm đồng bằng rộng lớn, thuận lợi cho việc phát triển kinh tế và giao thương. Về văn hóa, tên gọi 'Thăng Long' (Rồng bay lên) thể hiện khát vọng về một quốc gia phát triển hưng thịnh."
 }
 \`\`\``;
 
@@ -333,7 +333,7 @@ export default function ChatbotPage() {
         const conversationString = chatHistory
             .map(msg => `${msg.role}: ${msg.content.replace(/<[^>]*>?/gm, '')}`)
             .join('\n');
-        exercisePrompt = `You are an expert in summarizing and creating educational content. Based on the following conversation, create an exercise.
+        exercisePrompt = `You are an expert in creating educational content. Based on the following conversation, create an exercise.
 Conversation History:
 ---
 ${conversationString}
@@ -358,19 +358,40 @@ ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTai
     try {
         if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
         const result = await modelRef.current.generateContent(exercisePrompt);
-        const text = result.response.text();
+        let text = result.response.text();
 
+        // Enhanced JSON extraction
+        let jsonString = text;
         const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
         const match = text.match(jsonRegex);
-        if (!match || !match[1]) {
-            throw new Error("AI không trả về định dạng JSON hợp lệ.");
+
+        if (match && match[1]) {
+            jsonString = match[1];
+        } else {
+            // If no markdown block, try to find the first '{' or '[' and the last '}' or ']'
+            const startIndex = jsonString.indexOf('{');
+            const endIndex = jsonString.lastIndexOf('}');
+            const arrayStartIndex = jsonString.indexOf('[');
+            const arrayEndIndex = jsonString.lastIndexOf(']');
+
+            if (arrayStartIndex !== -1 && arrayEndIndex !== -1 && arrayStartIndex < arrayEndIndex) {
+                 jsonString = jsonString.substring(arrayStartIndex, arrayEndIndex + 1);
+            } else if (startIndex !== -1 && endIndex !== -1 && startIndex < endIndex) {
+                 jsonString = jsonString.substring(startIndex, endIndex + 1);
+            }
         }
-        const exerciseData = JSON.parse(match[1]);
-        setExercise(exerciseData);
-        if(exerciseType === 'multiple_choice') {
-            setCurrentQuestionIndex(0);
+        
+        try {
+            const exerciseData = JSON.parse(jsonString);
+            setExercise(exerciseData);
+            if(exerciseType === 'multiple_choice') {
+                setCurrentQuestionIndex(0);
+            }
+            setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
+        } catch (jsonError) {
+             throw new Error("AI không trả về định dạng JSON hợp lệ.");
         }
-        setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
+
     } catch (error: any)
     {
         console.error("Lỗi khi xử lý dữ liệu:", error);
