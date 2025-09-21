@@ -319,6 +319,8 @@ ${basePromptTail}`;
     setCurrentView('quiz');
     clearQuizState();
     clearLearningPathState();
+    // Force transition to 2-column view immediately by setting a temporary non-null value
+    setQuiz([]);
     setStatus({ type: 'info', message: `Đang tạo bài tập về "${topic}"...` });
 
     try {
@@ -344,6 +346,7 @@ ${basePromptTail}`;
         }
         setStatus({ type: 'error', message: errorMessage });
         setCurrentView('chat'); 
+        setQuiz(null); // Reset on error to allow returning to initial view if needed
     } finally {
         setIsLoading(false);
     }
@@ -397,6 +400,8 @@ ${basePrompt}`;
     setCurrentView('learning_path');
     clearQuizState();
     clearLearningPathState();
+    // Force transition to 2-column view immediately by setting a temporary non-null value
+    setLearningPath({ topic: 'Đang tạo...', steps: [] });
     setStatus({ type: 'info', message: `Đang tạo lộ trình học về "${finalTopic}"...` });
     
     try {
@@ -419,6 +424,7 @@ ${basePrompt}`;
         console.error("Lỗi khi tạo lộ trình:", error);
         setStatus({ type: 'error', message: `Không thể tạo lộ trình: ${error.message}` });
         setCurrentView('chat');
+        setLearningPath(null); // Reset on error
     } finally {
         setIsLoading(false);
     }
@@ -488,7 +494,15 @@ ${basePrompt}`;
   };
   
   const renderQuizContent = () => {
-    if (!quiz || currentQuestionIndex === null) return null;
+    if (!quiz || currentQuestionIndex === null) {
+        return (
+            isLoading && currentView === 'quiz' && (
+                <div className="p-6 text-primary animate-pulse">
+                    AI đang tạo bài tập, vui lòng đợi...
+                </div>
+            )
+        );
+    }
 
     if (currentQuestionIndex >= quiz.length) {
         return (
@@ -579,6 +593,13 @@ ${basePrompt}`;
 
   const renderLearningPathContent = () => {
     if (!learningPath) return null;
+     if (learningPath.topic === 'Đang tạo...') {
+        return (
+            <div className="p-6 text-primary animate-pulse">
+                AI đang tạo lộ trình học, vui lòng đợi...
+            </div>
+        );
+    }
     return (
       <div className="p-6">
         <h2 className="text-2xl font-bold font-headline mb-2">Lộ trình học: {learningPath.topic}</h2>
