@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion, Library } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion, Library, FileMusic } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
@@ -485,15 +485,12 @@ export default function ChatbotPage() {
         if (result.type && result.quiz) {
             setExerciseType(result.type);
 
-            // Standardize the exercise structure to always be { questions: [...] }
             if ('questions' in result.quiz && Array.isArray(result.quiz.questions)) {
                 setExercise(result.quiz);
                 if (result.type === 'createFillInTheBlankQuiz') {
                    setFillInTheBlankAnswers(Array((result.quiz.questions as FillInTheBlankQuestion[]).length).fill(''));
                 }
-            } else if (['createMatchingQuiz', 'createSortingQuiz', 'createEssayQuiz'].includes(result.type)) {
-                 // The result.quiz from these types might not have a `questions` property.
-                 // We wrap it in a `questions` array for consistency.
+            } else if (['createMatchingQuiz', 'createSortingQuiz'].includes(result.type)) {
                  setExercise({ questions: [result.quiz as AnyQuiz] });
             } else {
                  throw new Error("Cấu trúc bài tập trả về không hợp lệ.");
@@ -1007,10 +1004,10 @@ export default function ChatbotPage() {
             )}
             {msg.summary && (
                 <div className="ml-9 mt-2">
-                    <Alert>
+                    <Alert className="bg-amber-100 border-amber-200 text-amber-800 dark:bg-amber-900/50 dark:border-amber-700/50 dark:text-amber-200 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
                         <Library className="h-4 w-4" />
                         <AlertTitle>Tóm tắt</AlertTitle>
-                        <AlertDescription className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: msg.summary }} />
+                        <AlertDescription className="prose prose-sm dark:prose-invert max-w-none text-amber-800 dark:text-amber-200" dangerouslySetInnerHTML={{ __html: msg.summary }} />
                     </Alert>
                 </div>
             )}
@@ -1181,6 +1178,10 @@ export default function ChatbotPage() {
                     height={40}
                     className="rounded-md object-cover"
                   />
+                ) : fileAttachment.mimeType.startsWith("audio/") ? (
+                   <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted">
+                    <FileMusic className="h-6 w-6" />
+                  </div>
                 ) : (
                   <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted">
                     <FileIcon className="h-6 w-6" />
@@ -1236,7 +1237,7 @@ export default function ChatbotPage() {
                 ref={fileInputRef}
                 onChange={handleFileChange}
                 className="hidden"
-                accept="image/*,application/pdf,.txt,.csv"
+                accept="image/*,audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/aac,application/pdf,.txt,.csv"
               />
               <Button
                 size="icon"
@@ -1426,5 +1427,3 @@ export default function ChatbotPage() {
     </div>
   );
 }
-
-    
