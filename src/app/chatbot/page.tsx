@@ -53,12 +53,12 @@ import {
 
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDBeliQXZDzIOyVVfnKdoKi-yTMgt33its",
-  authDomain: "test-f9b86.firebaseapp.com",
-  projectId: "test-f9b86",
-  storageBucket: "test-f9b86.firebasestorage.app",
-  messagingSenderId: "853017830675",
-  appId: "1:853017830675:web:b56ebdccc9219c596ba6e6"
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID
 };
 
 type StatusType = 'info' | 'success' | 'error';
@@ -208,10 +208,16 @@ export default function ChatbotPage() {
   useEffect(() => {
     try {
       if (!appRef.current) {
+        // Check if Firebase config values are present
+        if (Object.values(firebaseConfig).some(value => !value)) {
+          console.warn("Firebase config is incomplete. AI features might not work.");
+          setStatus({ type: 'error', message: 'Cấu hình Firebase chưa hoàn chỉnh. Vui lòng kiểm tra biến môi trường.' });
+          return;
+        }
         appRef.current = initializeApp(firebaseConfig);
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, { model: 'gemini-2.5-flash' });
+      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash' });
       modelRef.current = model;
       
       setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy bắt đầu cuộc trò chuyện hoặc tạo bài tập!' });
@@ -365,7 +371,7 @@ export default function ChatbotPage() {
           if (!chatSessionRef.current) {
              startNewChatSession();
           }
-          const result = await chatSessionRef.current!.sendMessage(currentPrompt);
+          const result = await chatSessionRef.current!.sendMessage(parts);
           responseText = result.response.text();
 
           setChatHistory(prev => {

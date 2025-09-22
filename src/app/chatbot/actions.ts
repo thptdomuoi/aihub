@@ -4,12 +4,12 @@ import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getAI, getGenerativeModel, GoogleAIBackend, type FunctionDeclaration } from 'firebase/ai';
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDBeliQXZDzIOyVVfnKdoKi-yTMgt33its",
-  authDomain: "test-f9b86.firebaseapp.com",
-  projectId: "test-f9b86",
-  storageBucket: "test-f9b86.firebasestorage.app",
-  messagingSenderId: "853017830675",
-  appId: "1:853017830675:web:b56ebdccc9219c596ba6e6"
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID
 };
 
 let app: FirebaseApp;
@@ -21,7 +21,7 @@ if (!getApps().length) {
 
 const ai = getAI(app, { backend: new GoogleAIBackend() });
 const generativeModel = getGenerativeModel(ai, { 
-    model: 'gemini-2.5-flash',
+    model: 'gemini-1.5-flash',
 });
 
 // Type definitions

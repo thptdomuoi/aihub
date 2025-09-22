@@ -1,4 +1,3 @@
-import { GraduationCap, Calendar, Users, Newspaper, Landmark, User, Mail, Phone, Building, Briefcase, BookOpenCheck, List, Bot } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export type Role = "student" | "teacher" | "parent" | "all";
@@ -6,7 +5,7 @@ export type Role = "student" | "teacher" | "parent" | "all";
 export interface DashboardCard {
   title: string;
   description: string;
-  icon: LucideIcon;
+  iconName: string; // Changed from icon: LucideIcon
   roles: Role[];
   href: string;
 }
@@ -15,70 +14,70 @@ export const DASHBOARD_CARDS: DashboardCard[] = [
   {
     title: "Trợ lý AI",
     description: "Đặt câu hỏi và nhận câu trả lời về trường học.",
-    icon: Bot,
+    iconName: "Bot",
     roles: ["all"],
     href: "/chatbot",
   },
   {
     title: "Lịch học",
     description: "Xem lịch học và thời khóa biểu của bạn.",
-    icon: Calendar,
+    iconName: "Calendar",
     roles: ["student"],
     href: "#",
   },
   {
     title: "Bảng điểm",
     description: "Kiểm tra điểm số và kết quả học tập.",
-    icon: GraduationCap,
+    iconName: "GraduationCap",
     roles: ["student", "parent"],
     href: "/grades",
   },
   {
     title: "Lịch giảng dạy",
     description: "Xem lịch dạy và các lớp phụ trách.",
-    icon: Calendar,
+    iconName: "Calendar",
     roles: ["teacher"],
     href: "/teaching-schedule",
   },
   {
     title: "Quản lý lớp học",
     description: "Công cụ quản lý thông tin học sinh và điểm số.",
-    icon: List,
+    iconName: "List",
     roles: ["teacher"],
     href: "/class-management",
   },
   {
     title: "Thông báo từ nhà trường",
     description: "Cập nhật các thông báo quan trọng cho phụ huynh.",
-    icon: Newspaper,
+    iconName: "Newspaper",
     roles: ["parent"],
     href: "/news",
   },
   {
     title: "Liên lạc với giáo viên",
     description: "Thông tin liên hệ của giáo viên chủ nhiệm và bộ môn.",
-    icon: Users,
+    iconName: "Users",
     roles: ["parent"],
     href: "/staff-directory",
   },
   {
     title: "Tin tức & Sự kiện",
     description: "Cập nhật các tin tức và sự kiện mới nhất từ nhà trường.",
-    icon: Newspaper,
+    iconName: "Newspaper",
     roles: ["all"],
     href: "/news",
   },
   {
     title: "Danh bạ giáo viên",
     description: "Tìm kiếm thông tin liên lạc của giáo viên và nhân viên.",
-    icon: Users,
+    iconName: "Users",
     roles: ["all"],
     href: "/staff-directory",
   },
   {
     title: "Giới thiệu về trường",
     description: "Tìm hiểu thêm về lịch sử và cơ sở vật chất của THPT Đỗ Mười.",
-    icon: Landmark,
+    iconName: "Landmark",
     roles: ["all"],
     href: "#",
   },
@@ -173,7 +172,7 @@ export interface StaffMember {
   phone: string;
   imageUrl: string;
   imageHint: string;
-  icon: LucideIcon;
+  iconName: string; // Changed from icon: LucideIcon
 }
 
 export const STAFF_MEMBERS: StaffMember[] = [
@@ -186,7 +185,7 @@ export const STAFF_MEMBERS: StaffMember[] = [
     phone: "090-123-4567",
     imageUrl: "https://picsum.photos/seed/301/200/200",
     imageHint: "teacher portrait",
-    icon: User,
+    iconName: "User",
   },
   {
     id: "staff-2",
@@ -197,7 +196,7 @@ export const STAFF_MEMBERS: StaffMember[] = [
     phone: "091-234-5678",
     imageUrl: "https://picsum.photos/seed/305/200/200",
     imageHint: "principal portrait",
-    icon: Briefcase,
+    iconName: "Briefcase",
   },
   {
     id: "staff-3",
@@ -208,7 +207,7 @@ export const STAFF_MEMBERS: StaffMember[] = [
     phone: "092-345-6789",
     imageUrl: "https://picsum.photos/seed/307/200/200",
     imageHint: "teacher portrait",
-    icon: User,
+    iconName: "User",
   },
   {
     id: "staff-4",
@@ -219,7 +218,7 @@ export const STAFF_MEMBERS: StaffMember[] = [
     phone: "093-456-7890",
     imageUrl: "https://picsum.photos/seed/302/200/200",
     imageHint: "teacher portrait",
-    icon: User,
+    iconName: "User",
   },
   {
     id: "staff-5",
@@ -230,7 +229,7 @@ export const STAFF_MEMBERS: StaffMember[] = [
     phone: "094-567-8901",
     imageUrl: "https://picsum.photos/seed/304/200/200",
     imageHint: "administrator portrait",
-    icon: Briefcase,
+    iconName: "Briefcase",
   },
    {
     id: "staff-6",
@@ -241,7 +240,7 @@ export const STAFF_MEMBERS: StaffMember[] = [
     phone: "095-678-9012",
     imageUrl: "https://picsum.photos/seed/306/200/200",
     imageHint: "teacher portrait",
-    icon: User,
+    iconName: "User",
   },
    {
     id: "staff-7",
@@ -252,7 +251,7 @@ export const STAFF_MEMBERS: StaffMember[] = [
     phone: "096-789-0123",
     imageUrl: "https://picsum.photos/seed/303/200/200",
     imageHint: "staff portrait",
-    icon: BookOpenCheck,
+    iconName: "BookOpenCheck",
   },
 ];
 
