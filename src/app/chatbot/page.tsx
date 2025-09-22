@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion, Library, FileMusic } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion, Library, FileMusic, Video } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
@@ -485,7 +485,9 @@ export default function ChatbotPage() {
         if (result.type && result.quiz) {
             setExerciseType(result.type);
 
-            if ('questions' in result.quiz && Array.isArray(result.quiz.questions)) {
+            if (result.type === 'createEssayQuiz' && 'questions' in result.quiz && Array.isArray(result.quiz.questions)) {
+                setExercise(result.quiz);
+            } else if ('questions' in result.quiz && Array.isArray(result.quiz.questions)) {
                 setExercise(result.quiz);
                 if (result.type === 'createFillInTheBlankQuiz') {
                    setFillInTheBlankAnswers(Array((result.quiz.questions as FillInTheBlankQuestion[]).length).fill(''));
@@ -1182,6 +1184,10 @@ export default function ChatbotPage() {
                    <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted">
                     <FileMusic className="h-6 w-6" />
                   </div>
+                ) : fileAttachment.mimeType.startsWith("video/") ? (
+                   <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted">
+                    <Video className="h-6 w-6" />
+                  </div>
                 ) : (
                   <div className="flex h-10 w-10 items-center justify-center rounded-md bg-muted">
                     <FileIcon className="h-6 w-6" />
@@ -1237,7 +1243,7 @@ export default function ChatbotPage() {
                 ref={fileInputRef}
                 onChange={handleFileChange}
                 className="hidden"
-                accept="image/*,audio/*,application/pdf,.txt,.csv"
+                accept="image/*,audio/*,video/*,application/pdf,.txt,.csv"
               />
               <Button
                 size="icon"
