@@ -26,7 +26,7 @@ const generativeModel = getGenerativeModel(ai, {
 
 // Type definitions
 export type Difficulty = 'Dễ' | 'Trung bình' | 'Khó';
-export type ExerciseType = 'multiple_choice' | 'essay';
+export type ExerciseType = 'multiple_choice' | 'essay' | 'fill_in_the_blank' | 'true_false' | 'matching' | 'sorting';
 
 export interface QuizQuestion {
   question: string;
@@ -40,8 +40,34 @@ export interface EssayQuestion {
   answer: string;
 }
 
+export interface FillInTheBlankQuestion {
+    question: string;
+    correctAnswer: string;
+    explanation: string;
+}
+
+export interface TrueFalseQuestion {
+    statement: string;
+    isCorrect: boolean;
+    explanation: string;
+}
+
+export interface MatchingQuestion {
+    title: string;
+    columnA: string[];
+    columnB: string[];
+}
+
+export interface SortingQuestion {
+    title: string;
+    items: string[];
+}
+
+
+export type AnyQuiz = QuizQuestion | EssayQuestion | FillInTheBlankQuestion | TrueFalseQuestion | MatchingQuestion | SortingQuestion;
+
 export interface Quiz {
-    questions: QuizQuestion[];
+    questions: AnyQuiz[];
 }
 
 export interface CreateExerciseOptions {
@@ -92,15 +118,89 @@ const createEssayQuiz: FunctionDeclaration = {
     }
 };
 
+const createFillInTheBlankQuiz: FunctionDeclaration = {
+    name: 'createFillInTheBlankQuiz',
+    description: 'Tạo một bài tập điền vào chỗ trống.',
+    parameters: {
+        type: 'OBJECT',
+        properties: {
+            questions: {
+                type: 'ARRAY',
+                description: 'Một mảng các câu hỏi điền vào chỗ trống.',
+                items: {
+                    type: 'OBJECT',
+                    properties: {
+                        question: { type: 'STRING', description: "Nội dung câu hỏi, sử dụng '___' để biểu thị chỗ trống." },
+                        correctAnswer: { type: 'STRING', description: 'Đáp án đúng cho chỗ trống.' },
+                        explanation: { type: 'STRING', description: 'Giải thích tại sao đáp án lại đúng.' }
+                    },
+                    required: ['question', 'correctAnswer', 'explanation']
+                }
+            }
+        },
+        required: ['questions']
+    }
+};
+
+const createTrueFalseQuiz: FunctionDeclaration = {
+    name: 'createTrueFalseQuiz',
+    description: 'Tạo một bài tập Đúng/Sai.',
+    parameters: {
+        type: 'OBJECT',
+        properties: {
+            questions: {
+                type: 'ARRAY',
+                description: 'Một mảng các câu hỏi Đúng/Sai.',
+                items: {
+                    type: 'OBJECT',
+                    properties: {
+                        statement: { type: 'STRING', description: 'Mệnh đề cần xác định đúng hay sai.' },
+                        isCorrect: { type: 'BOOLEAN', description: 'Mệnh đề này là đúng (true) hay sai (false).' },
+                        explanation: { type: 'STRING', description: 'Giải thích tại sao mệnh đề lại đúng hoặc sai.' }
+                    },
+                    required: ['statement', 'isCorrect', 'explanation']
+                }
+            }
+        },
+        required: ['questions']
+    }
+};
+
+const createMatchingQuiz: FunctionDeclaration = {
+    name: 'createMatchingQuiz',
+    description: 'Tạo một bài tập nối cột.',
+    parameters: {
+        type: 'OBJECT',
+        properties: {
+            title: { type: 'STRING', description: 'Tiêu đề của bài tập nối cột.' },
+            columnA: { type: 'ARRAY', description: 'Mảng các mục ở cột A.', items: { type: 'STRING' } },
+            columnB: { type: 'ARRAY', description: 'Mảng các mục ở cột B, theo đúng thứ tự tương ứng với cột A.', items: { type: 'STRING' } }
+        },
+        required: ['title', 'columnA', 'columnB']
+    }
+};
+
+const createSortingQuiz: FunctionDeclaration = {
+    name: 'createSortingQuiz',
+    description: 'Tạo một bài tập sắp xếp.',
+    parameters: {
+        type: 'OBJECT',
+        properties: {
+            title: { type: 'STRING', description: 'Tiêu đề của bài tập sắp xếp.' },
+            items: { type: 'ARRAY', description: 'Một mảng các mục đã được sắp xếp theo đúng thứ tự.', items: { type: 'STRING' } }
+        },
+        required: ['title', 'items']
+    }
+};
+
+
 export async function createExercise(options: CreateExerciseOptions) {
     const { topic, type, difficulty, numQuestions, chatHistory } = options;
 
     const basePrompt = `Bạn là một AI chuyên tạo ra các bài tập giáo dục. Dựa trên các thông tin sau, hãy gọi công cụ phù hợp để tạo bài tập.`;
     const topicPrompt = `Chủ đề chính là: "${topic}".`;
     const contextPrompt = chatHistory ? `Hãy xem xét lịch sử trò chuyện này để có thêm ngữ cảnh: ${chatHistory}` : '';
-    const typePrompt = type === 'multiple_choice'
-        ? `Tạo một bài trắc nghiệm gồm ${numQuestions} câu hỏi.`
-        : `Tạo một đề bài tự luận.`;
+    const typePrompt = `Tạo một bài tập loại '${type}' gồm ${numQuestions} câu hỏi.`;
     const difficultyPrompt = `Độ khó của bài tập là: "${difficulty}".`;
 
     const fullPrompt = [basePrompt, topicPrompt, contextPrompt, typePrompt, difficultyPrompt].join(' ');
@@ -109,25 +209,26 @@ export async function createExercise(options: CreateExerciseOptions) {
         const result = await generativeModel.generateContent({
             contents: [{ role: 'user', parts: [{ text: fullPrompt }] }],
             tools: [{
-                functionDeclarations: [createMultipleChoiceQuiz, createEssayQuiz]
+                functionDeclarations: [
+                    createMultipleChoiceQuiz, 
+                    createEssayQuiz,
+                    createFillInTheBlankQuiz,
+                    createTrueFalseQuiz,
+                    createMatchingQuiz,
+                    createSortingQuiz
+                ]
             }]
         });
 
         const call = result.response.functionCalls()?.[0];
 
         if (!call) {
-            // Fallback: if the model decides to send a text response instead of calling a function
             const textResponse = result.response.text();
             return { error: `AI đã trả về văn bản thay vì tạo bài tập: "${textResponse.substring(0, 100)}..."` };
         }
         
-        if (call.name === 'createMultipleChoiceQuiz') {
-            return { type: 'multiple_choice', quiz: call.args as Quiz };
-        } else if (call.name === 'createEssayQuiz') {
-            return { type: 'essay', quiz: call.args as EssayQuestion };
-        } else {
-             return { error: `AI đã gọi một hàm không xác định: ${call.name}` };
-        }
+        // Return both the type and the arguments from the function call
+        return { type: call.name, quiz: call.args };
 
     } catch (e: any) {
         console.error("Error in createExercise server action:", e);

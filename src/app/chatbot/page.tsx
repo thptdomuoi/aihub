@@ -31,7 +31,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import Image from 'next/image';
 import { useToast } from "@/hooks/use-toast";
-import { createExercise as createExerciseAction, type Quiz, type EssayQuestion, type ExerciseType, type Difficulty } from './actions';
+import { 
+    createExercise as createExerciseAction, 
+    type AnyQuiz, 
+    type QuizQuestion,
+    type EssayQuestion,
+    type FillInTheBlankQuestion,
+    type TrueFalseQuestion,
+    type MatchingQuestion,
+    type SortingQuestion,
+    type ExerciseType, 
+    type Difficulty 
+} from './actions';
 
 
 const firebaseConfig = {
@@ -62,7 +73,8 @@ interface ChatMessage {
   attachment?: FileAttachment;
 }
 
-type ExerciseContent = Quiz | EssayQuestion | null;
+type ExerciseContent = { questions: AnyQuiz[] } | AnyQuiz | null;
+
 
 interface LearningPath {
   topic: string;
@@ -92,6 +104,7 @@ export default function ChatbotPage() {
 
   // Exercise State
   const [exercise, setExercise] = useState<ExerciseContent>(null);
+  const [exerciseType, setExerciseType] = useState<string | null>(null);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; explanation: string } | null>(null);
@@ -110,7 +123,7 @@ export default function ChatbotPage() {
   const [numQuestions, setNumQuestions] = useState<number>(3);
   const [difficulty, setDifficulty] = useState<Difficulty>('Trung bình');
   const [exerciseTopic, setExerciseTopic] = useState('');
-  const [exerciseType, setExerciseType] = useState<ExerciseType>('multiple_choice');
+  const [selectedExerciseType, setSelectedExerciseType] = useState<ExerciseType>('multiple_choice');
 
   // Path Options
   const [pathTopic, setPathTopic] = useState('');
@@ -193,6 +206,7 @@ export default function ChatbotPage() {
 
   const clearExerciseState = () => {
     setExercise(null);
+    setExerciseType(null);
     setCurrentQuestionIndex(null);
     setScore(0);
     setFeedback(null);
@@ -409,7 +423,7 @@ export default function ChatbotPage() {
             topic: finalTopic,
             difficulty: difficulty,
             numQuestions: numQuestions,
-            type: exerciseType,
+            type: selectedExerciseType,
             chatHistory: chatHistoryText,
         });
 
@@ -419,7 +433,8 @@ export default function ChatbotPage() {
 
         if (result.quiz) {
             setExercise(result.quiz);
-            if (result.type === 'multiple_choice') {
+            setExerciseType(result.type); // Set the returned exercise type
+            if ('questions' in result.quiz) {
                 setCurrentQuestionIndex(0);
             }
             setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
@@ -551,8 +566,8 @@ export default function ChatbotPage() {
   };
 
   const handleAnswer = (option: string) => {
-    if (exercise && "questions" in exercise && exercise.questions && currentQuestionIndex !== null) {
-      const currentQuestion = exercise.questions[currentQuestionIndex];
+    if (exercise && 'questions' in exercise && Array.isArray(exercise.questions) && currentQuestionIndex !== null) {
+      const currentQuestion = exercise.questions[currentQuestionIndex] as QuizQuestion;
       const isCorrect = option === currentQuestion.answer;
       setSelectedOption(option);
       setFeedback({ isCorrect, explanation: currentQuestion.explanation });
@@ -563,12 +578,12 @@ export default function ChatbotPage() {
   };
 
   const handleNextQuestion = () => {
-    if (exercise && "questions" in exercise && exercise.questions && currentQuestionIndex !== null && currentQuestionIndex < exercise.questions.length - 1) {
+    if (exercise && 'questions' in exercise && Array.isArray(exercise.questions) && currentQuestionIndex !== null && currentQuestionIndex < exercise.questions.length - 1) {
       setCurrentQuestionIndex(prev => prev! + 1);
       setFeedback(null);
       setSelectedOption(null);
-    } else {
-      setCurrentQuestionIndex(exercise && "questions" in exercise && exercise.questions ? exercise.questions.length : null);
+    } else if (exercise && 'questions' in exercise && Array.isArray(exercise.questions)) {
+      setCurrentQuestionIndex(exercise.questions.length);
     }
   };
   
@@ -589,8 +604,8 @@ export default function ChatbotPage() {
     return 'default';
   };
   
-  const renderExerciseContent = () => {
-    if (!exercise) {
+ const renderExerciseContent = () => {
+    if (!exercise || !exerciseType) {
         return (
             isLoading && currentView === 'exercise' && (
                 <div className="p-6 text-primary animate-pulse">
@@ -599,37 +614,41 @@ export default function ChatbotPage() {
             )
         );
     }
+    
+    const questions = 'questions' in exercise ? exercise.questions : [exercise];
 
-    // Multiple Choice Quiz
-    if ("questions" in exercise && exercise.questions) {
-        if (currentQuestionIndex === null) {
-             return (
-                isLoading && (
-                    <div className="p-6 text-primary animate-pulse">
-                        AI đang tạo bài tập, vui lòng đợi...
-                    </div>
-                )
-            );
-        }
-
-        if (currentQuestionIndex >= exercise.questions.length) {
-            return (
-                <div className="text-center space-y-4 p-6">
-                    <h3 className="text-2xl font-bold">Hoàn thành!</h3>
-                    <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {exercise.questions.length}</span></p>
-                    <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
+    if (currentQuestionIndex === null) {
+         return (
+            isLoading && (
+                <div className="p-6 text-primary animate-pulse">
+                    AI đang tạo bài tập, vui lòng đợi...
                 </div>
-            );
-        }
+            )
+        );
+    }
 
-        const question = exercise.questions[currentQuestionIndex];
+    if (currentQuestionIndex >= questions.length) {
+        return (
+            <div className="text-center space-y-4 p-6">
+                <h3 className="text-2xl font-bold">Hoàn thành!</h3>
+                <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {questions.length}</span></p>
+                <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
+            </div>
+        );
+    }
+    
+    const question = questions[currentQuestionIndex];
+
+    switch (exerciseType) {
+      case 'createMultipleChoiceQuiz':
+        const mcq = question as QuizQuestion;
         return (
             <div className="space-y-4 p-6">
-                <p className="font-semibold text-lg" dangerouslySetInnerHTML={{ __html: renderHtml(question.question) }} />
+                <p className="font-semibold text-lg" dangerouslySetInnerHTML={{ __html: renderHtml(mcq.question) }} />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {question.options.map((option, index) => {
+                    {mcq.options.map((option, index) => {
                         const isSelected = selectedOption === option;
-                        const isCorrect = question.answer === option;
+                        const isCorrect = mcq.answer === option;
                         let buttonClass = "";
                         if (feedback) {
                            if (isCorrect) buttonClass = "bg-green-100 border-green-500 text-green-800 hover:bg-green-200";
@@ -656,48 +675,127 @@ export default function ChatbotPage() {
                         </div>
                         <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: renderHtml(feedback.explanation) }} />
                         <Button className="mt-4 w-full" onClick={handleNextQuestion}>
-                           {currentQuestionIndex === exercise.questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
+                           {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                         </Button>
                     </div>
                 )}
             </div>
         );
-    }
-
-    // Essay Question
-    if ('question' in exercise && 'answer' in exercise) {
-        const essay = exercise as EssayQuestion;
-        return (
-             <div className="space-y-4 p-6">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Đề bài</CardTitle>
-                    </CardHeader>
-                    <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.question) }} />
-                </Card>
-                
-                {!isAnswerVisible && (
-                    <Button onClick={() => setIsAnswerVisible(true)} className="w-full">
-                        Xem đáp án gợi ý
-                    </Button>
-                )}
-
-                {isAnswerVisible && (
-                    <Card className="bg-muted/50">
+        
+        case 'createEssayQuiz':
+            const essay = question as EssayQuestion;
+            return (
+                 <div className="space-y-4 p-6">
+                    <Card>
                         <CardHeader>
-                            <CardTitle>Đáp án gợi ý</CardTitle>
+                            <CardTitle>Đề bài</CardTitle>
                         </CardHeader>
-                        <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.answer) }}/>
+                        <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.question) }} />
                     </Card>
-                )}
-                 <Button onClick={handleReturnToChat} variant="outline" className="w-full">
-                    Quay lại cuộc trò chuyện
-                </Button>
-            </div>
-        )
-    }
+                    
+                    {!isAnswerVisible && (
+                        <Button onClick={() => setIsAnswerVisible(true)} className="w-full">
+                            Xem đáp án gợi ý
+                        </Button>
+                    )}
+    
+                    {isAnswerVisible && (
+                        <Card className="bg-muted/50">
+                            <CardHeader>
+                                <CardTitle>Đáp án gợi ý</CardTitle>
+                            </CardHeader>
+                            <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.answer) }}/>
+                        </Card>
+                    )}
+                     <Button onClick={handleReturnToChat} variant="outline" className="w-full">
+                        Quay lại cuộc trò chuyện
+                    </Button>
+                </div>
+            );
 
-    return null;
+        case 'createFillInTheBlankQuiz':
+            const fib = question as FillInTheBlankQuestion;
+            return (
+                <div className="p-6">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Điền vào chỗ trống</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                             <div className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(fib.question.replace('___', '<input class="inline-block border-b-2 border-dashed mx-2 p-1 bg-transparent w-48" />')) }} />
+                             <Button onClick={handleNextQuestion} className="w-full mt-4">Câu tiếp theo</Button>
+                        </CardContent>
+                    </Card>
+                </div>
+            );
+        
+        case 'createTrueFalseQuiz':
+            const tf = question as TrueFalseQuestion;
+            return (
+                <div className="p-6">
+                     <Card>
+                        <CardHeader>
+                            <CardTitle>Đúng hay Sai?</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                            <p className="mb-4">{tf.statement}</p>
+                            <div className="flex gap-4">
+                                <Button className="w-full">Đúng</Button>
+                                <Button className="w-full">Sai</Button>
+                            </div>
+                             <Button onClick={handleNextQuestion} className="w-full mt-4" variant="secondary">Câu tiếp theo</Button>
+                        </CardContent>
+                    </Card>
+                </div>
+            );
+            
+        case 'createMatchingQuiz':
+            const match = question as MatchingQuestion;
+            return (
+                 <div className="p-6">
+                    <Card>
+                        <CardHeader><CardTitle>{match.title}</CardTitle></CardHeader>
+                        <CardContent>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <h4 className="font-bold mb-2">Cột A</h4>
+                                    <ul className="list-disc pl-5 space-y-2">{match.columnA.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                                </div>
+                                <div>
+                                    <h4 className="font-bold mb-2">Cột B</h4>
+                                    <ul className="list-disc pl-5 space-y-2">{match.columnB.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                                </div>
+                            </div>
+                            <p className="text-sm text-muted-foreground mt-4">Giao diện kéo thả sẽ được cập nhật sau.</p>
+                            <Button onClick={handleNextQuestion} className="w-full mt-4">Tiếp tục</Button>
+                        </CardContent>
+                    </Card>
+                 </div>
+            );
+            
+        case 'createSortingQuiz':
+            const sort = question as SortingQuestion;
+            return (
+                 <div className="p-6">
+                    <Card>
+                        <CardHeader><CardTitle>{sort.title}</CardTitle></CardHeader>
+                        <CardContent>
+                            <h4 className="font-bold mb-2">Sắp xếp các mục sau:</h4>
+                            <ul className="list-disc pl-5 space-y-2">{sort.items.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                            <p className="text-sm text-muted-foreground mt-4">Giao diện kéo thả sẽ được cập nhật sau.</p>
+                            <Button onClick={handleNextQuestion} className="w-full mt-4">Tiếp tục</Button>
+                        </CardContent>
+                    </Card>
+                 </div>
+            );
+      default:
+        return (
+            <div className="p-6 text-red-500">
+                Lỗi: Không nhận dạng được loại bài tập '{exerciseType}'.
+                <pre className="mt-4 text-xs bg-muted p-2 rounded">{JSON.stringify(question, null, 2)}</pre>
+            </div>
+        );
+    }
   };
   
   const renderChatContent = () => {
@@ -1021,22 +1119,21 @@ export default function ChatbotPage() {
             </div>
              <div className="grid grid-cols-4 items-center gap-4">
                 <Label className="text-right">Loại bài tập</Label>
-                <RadioGroup
-                    value={exerciseType}
-                    onValueChange={(value: ExerciseType) => setExerciseType(value)}
-                    className="col-span-3 flex space-x-4"
-                >
-                    <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="multiple_choice" id="et1" />
-                        <Label htmlFor="et1">Trắc nghiệm</Label>
-                    </div>
-                    <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="essay" id="et2" />
-                        <Label htmlFor="et2">Tự luận</Label>
-                    </div>
-                </RadioGroup>
+                <Select value={selectedExerciseType} onValueChange={(value: ExerciseType) => setSelectedExerciseType(value)}>
+                  <SelectTrigger className="col-span-3">
+                    <SelectValue placeholder="Chọn loại bài tập" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="multiple_choice">Trắc nghiệm</SelectItem>
+                    <SelectItem value="essay">Tự luận</SelectItem>
+                    <SelectItem value="fill_in_the_blank">Điền vào chỗ trống</SelectItem>
+                    <SelectItem value="true_false">Đúng / Sai</SelectItem>
+                    <SelectItem value="matching">Nối cột</SelectItem>
+                    <SelectItem value="sorting">Sắp xếp</SelectItem>
+                  </SelectContent>
+                </Select>
             </div>
-            {exerciseType === 'multiple_choice' && (
+            {selectedExerciseType === 'multiple_choice' && (
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="num-questions" className="text-right">
                     Số câu hỏi
