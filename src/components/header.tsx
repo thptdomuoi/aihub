@@ -3,16 +3,20 @@
 import Link from 'next/link';
 import { Logo } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Home, Newspaper, Calendar, Users, GraduationCap, List, BookCopy, Bot, Menu } from 'lucide-react';
+import { Home, Newspaper, Calendar, Users, GraduationCap, List, BookCopy, Bot, Menu, ArrowLeft } from 'lucide-react';
 import {
   Sheet,
   SheetContent,
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 
 export default function Header() {
   const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const pathname = usePathname();
+  const router = useRouter();
+  const isHomePage = pathname === '/';
 
   const navLinks = [
     { href: "/", icon: Home, label: "Trang chủ" },
@@ -25,15 +29,30 @@ export default function Header() {
     { href: "/staff-directory", icon: Users, label: "Danh bạ" },
   ];
 
+  const HeaderLogo = () => (
+    <Link href="/" className="flex items-center space-x-2 transition-transform hover:scale-105">
+      <Logo className="h-8 w-8 text-primary" />
+      <span className="font-bold text-xl font-headline tracking-tight">
+        Đỗ Mười Hub
+      </span>
+    </Link>
+  );
+  
+  const BackButton = () => (
+     <Button variant="ghost" onClick={() => router.back()} className="mr-2 -ml-2">
+      <ArrowLeft className="mr-2 h-5 w-5" />
+      <span className="hidden sm:inline">Quay lại</span>
+    </Button>
+  );
+
+
   return (
     <header className="sticky top-0 z-40 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
       <div className="container flex h-16 items-center justify-between">
-        <Link href="/" className="flex items-center space-x-2 transition-transform hover:scale-105">
-          <Logo className="h-8 w-8 text-primary" />
-          <span className="font-bold text-xl font-headline tracking-tight">
-            Đỗ Mười Hub
-          </span>
-        </Link>
+        <div className="flex items-center">
+          {!isHomePage && <div className='hidden md:block'><BackButton /></div> }
+          <HeaderLogo/>
+        </div>
         
         {/* Desktop Navigation */}
         <nav className="hidden md:flex items-center space-x-1 lg:space-x-2">
