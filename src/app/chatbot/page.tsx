@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import Header from '@/components/header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
@@ -56,7 +56,7 @@ const firebaseConfig = {
 
 type StatusType = 'info' | 'success' | 'error';
 type ChatRole = 'user' | 'model';
-type ViewType = 'chat' | 'exercise' | 'learning_path';
+type ViewType = 'chat' | 'exercise' | 'learning_path' | 'initial';
 type PathLength = 'Tóm tắt (3-4 bước)' | 'Tiêu chuẩn (5-6 bước)' | 'Chi tiết (7-9 bước)';
 type LearnerLevel = 'Người mới bắt đầu' | 'Người có kiến thức cơ bản' | 'Người muốn tìm hiểu nâng cao';
 
@@ -97,7 +97,7 @@ export default function ChatbotPage() {
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
   
-  const [currentView, setCurrentView] = useState<ViewType>('chat');
+  const [currentView, setCurrentView] = useState<ViewType>('initial');
   
   const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const chatSessionRef = useRef<ChatSession | null>(null);
@@ -233,7 +233,7 @@ export default function ChatbotPage() {
       clearChatState();
       clearExerciseState();
       clearLearningPathState();
-      setCurrentView('chat');
+      setCurrentView('initial');
   }
 
   const handleReturnToChat = () => {
@@ -396,8 +396,8 @@ export default function ChatbotPage() {
   };
 
   const createExercise = async () => {
-    setIsExerciseOptionsModalOpen(false);
     setCurrentView('exercise');
+    setIsExerciseOptionsModalOpen(false);
     setIsLoading(true);
     clearExerciseState();
     clearLearningPathState();
@@ -433,20 +433,28 @@ export default function ChatbotPage() {
         if (result.error) {
             throw new Error(result.error);
         }
-
-        if (result.quiz) {
+        
+        if (result.type && result.quiz) {
             setExercise(result.quiz);
             setExerciseType(result.type); // Set the returned exercise type
-            if ('questions' in result.quiz) {
+
+            if (result.type === 'createEssayQuiz') {
+                // Ensure single essay questions are also in a 'questions' array
+                setExercise({ questions: [result.quiz as EssayQuestion] });
+                 setCurrentQuestionIndex(0);
+            } else if ('questions' in result.quiz && Array.isArray(result.quiz.questions)) {
                 setCurrentQuestionIndex(0);
                 if (result.type === 'createFillInTheBlankQuiz') {
                    setFillInTheBlankAnswers(Array((result.quiz.questions as FillInTheBlankQuestion[]).length).fill(''));
                 }
-            } else if (result.type === 'createEssayQuiz') {
-                // Handle single essay question returned not in a "questions" array
-                setExercise({ questions: [result.quiz as EssayQuestion] });
+            } else if (['createMatchingQuiz', 'createSortingQuiz'].includes(result.type)) {
+                 // Handle non-question array types
+                setExercise({ questions: [result.quiz as AnyQuiz] });
                 setCurrentQuestionIndex(0);
+            } else {
+                 throw new Error("Cấu trúc bài tập trả về không hợp lệ.");
             }
+            
             setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
         } else {
             throw new Error("AI không thể tạo bài tập với yêu cầu này.");
@@ -463,8 +471,8 @@ export default function ChatbotPage() {
   };
 
   const createLearningPath = async () => {
-    setIsLearningPathModalOpen(false);
     setCurrentView('learning_path');
+    setIsLearningPathModalOpen(false);
     
     let finalTopic = pathTopic.trim();
     if (!finalTopic) {
@@ -616,6 +624,7 @@ export default function ChatbotPage() {
       setCurrentQuestionIndex(nextIndex);
       setFeedback(null);
       setSelectedOption(null);
+      setIsAnswerVisible(false);
       // Reset specific answer states
       if (fillInTheBlankAnswers[nextIndex] === undefined) {
          const newAnswers = [...fillInTheBlankAnswers];
@@ -623,7 +632,11 @@ export default function ChatbotPage() {
          setFillInTheBlankAnswers(newAnswers);
       }
     } else if (exercise && 'questions' in exercise && Array.isArray(exercise.questions)) {
+      // Finished last question
       setCurrentQuestionIndex(exercise.questions.length);
+    } else {
+        // This case handles non-array exercises or finishing the last question
+        handleReturnToChat();
     }
   };
   
@@ -655,23 +668,23 @@ export default function ChatbotPage() {
         );
     }
     
+    // Normalize exercise to always have a questions array
     const questions = 'questions' in exercise ? exercise.questions : [exercise];
 
-    if (currentQuestionIndex === null) {
+    if (currentQuestionIndex === null || questions.length === 0) {
          return (
-            isLoading && (
-                <div className="p-6 text-primary animate-pulse">
-                    AI đang tạo bài tập, vui lòng đợi...
-                </div>
-            )
+             <div className="p-6 text-primary animate-pulse">
+                Đang tải bài tập...
+             </div>
         );
     }
 
     if (currentQuestionIndex >= questions.length) {
+        const totalQuestions = questions.filter(q => q.hasOwnProperty('question') || q.hasOwnProperty('statement') || q.hasOwnProperty('title')).length;
         return (
             <div className="text-center space-y-4 p-6">
                 <h3 className="text-2xl font-bold">Hoàn thành!</h3>
-                <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {questions.length}</span></p>
+                <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {totalQuestions}</span></p>
                 <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
             </div>
         );
@@ -748,7 +761,7 @@ export default function ChatbotPage() {
                         </Card>
                     )}
                      <Button onClick={handleNextQuestion} variant="outline" className="w-full mt-4">
-                        {currentQuestionIndex === questions.length - 1 ? "Quay lại cuộc trò chuyện" : "Câu tiếp theo"}
+                        {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                     </Button>
                 </div>
             );
@@ -765,7 +778,7 @@ export default function ChatbotPage() {
                         <CardContent>
                              <div className="prose dark:prose-invert max-w-none">
                                  {questionParts.map((part, index) => (
-                                     <React.Fragment key={index}>
+                                     <span key={index}>
                                          <span dangerouslySetInnerHTML={{ __html: renderHtml(part) }} />
                                          {index < questionParts.length - 1 && (
                                              <Input
@@ -779,7 +792,7 @@ export default function ChatbotPage() {
                                                  }}
                                              />
                                          )}
-                                     </React.Fragment>
+                                     </span>
                                  ))}
                              </div>
                         </CardContent>
@@ -817,16 +830,18 @@ export default function ChatbotPage() {
                             <p className="mb-4 text-lg" dangerouslySetInnerHTML={{ __html: renderHtml(tf.statement)}}/>
                             <div className="flex gap-4">
                                 <Button 
-                                    className={`w-full ${feedback && (selectedOption === 'true' && !feedback.isCorrect ? 'bg-red-200' : (tf.isCorrect ? 'bg-green-200' : ''))}`}
+                                    className={`w-full ${feedback && (selectedOption === 'true' ? (tf.isCorrect ? 'bg-green-200 border-green-400' : 'bg-red-200 border-red-400') : (tf.isCorrect ? 'border-green-400' : ''))}`}
                                     onClick={() => handleTrueFalseAnswer(true)}
                                     disabled={!!feedback}
+                                    variant="outline"
                                 >
                                     Đúng
                                 </Button>
                                 <Button 
-                                    className={`w-full ${feedback && (selectedOption === 'false' && !feedback.isCorrect ? 'bg-red-200' : (!tf.isCorrect ? 'bg-green-200' : ''))}`}
+                                    className={`w-full ${feedback && (selectedOption === 'false' ? (!tf.isCorrect ? 'bg-green-200 border-green-400' : 'bg-red-200 border-red-400') : (!tf.isCorrect ? 'border-green-400' : ''))}`}
                                     onClick={() => handleTrueFalseAnswer(false)}
                                     disabled={!!feedback}
+                                    variant="outline"
                                 >
                                     Sai
                                 </Button>
@@ -881,7 +896,7 @@ export default function ChatbotPage() {
                         <CardContent>
                             <h4 className="font-bold mb-2">Sắp xếp các mục sau:</h4>
                             <ul className="list-disc pl-5 space-y-2">{sort.items.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                            <p className="text-sm text-muted-foreground mt-4">Giao diện kéo thả sẽ được cập nhật sau.</p>
+                             <p className="text-sm text-muted-foreground mt-4">Giao diện kéo thả sẽ được cập nhật sau.</p>
                             <Button onClick={handleNextQuestion} className="w-full mt-4">Tiếp tục</Button>
                         </CardContent>
                     </Card>
@@ -1021,6 +1036,8 @@ export default function ChatbotPage() {
               return renderExerciseContent();
           case 'learning_path':
               return renderLearningPathContent();
+          case 'initial':
+              return renderInitialView(); // Should not happen if logic is correct
           default:
               return renderChatContent();
       }
@@ -1184,7 +1201,7 @@ export default function ChatbotPage() {
     </div>
   );
   
-  const isInitialState = chatHistory.length === 0 && exercise === null && learningPath === null;
+  const isInitialState = currentView === 'initial';
 
   return (
     <div className="flex flex-col h-screen bg-background">
@@ -1338,3 +1355,5 @@ export default function ChatbotPage() {
     </div>
   );
 }
+
+    
