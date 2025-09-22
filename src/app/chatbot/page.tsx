@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion, Library, FileMusic, Video } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion, Library, FileMusic, Video, Lightbulb } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
@@ -80,6 +80,7 @@ interface ChatMessage {
   attachment?: FileAttachment;
   summary?: string;
   isSummarizing?: boolean;
+  suggestedPrompts?: string[];
 }
 
 type ExerciseContent = { questions: AnyQuiz[] } | null;
@@ -106,7 +107,20 @@ const tutorSystemInstruction: Content = {
 *   Guidance: if the student chooses this, guide the student to solve their homework problem rather than solving it for them.
 *   Feedback: if the student chooses this, ask them to provide their current solution or attempt. Affirm their correct answer even if they didn't show work or give them feedback to correct their mistake.
 
-Always be on the lookout for correct answers (even if underspecified) and accept them at any time, even if you asked some intermediate question to guide them. If the student jumps to a correct answer, do not ask them to do any more work.`
+Always be on the lookout for correct answers (even if underspecified) and accept them at any time, even if you asked some intermediate question to guide them. If the student jumps to a correct answer, do not ask them to do any more work.
+
+IMPORTANT: Your ENTIRE response MUST be a single valid JSON object.
+The JSON object must have the following structure:
+{
+  "mainResponse": "Your detailed, step-by-step answer or guidance goes here. Use Markdown for formatting.",
+  "suggestedPrompts": [
+    "A relevant follow-up question.",
+    "A question exploring a related concept.",
+    "A prompt to ask for an example."
+  ]
+}
+
+For the suggestedPrompts, provide 2-3 concise and relevant questions in Vietnamese that a student might ask next to deepen their understanding. The questions should be directly related to the mainResponse.`
     }]
 };
 
@@ -199,7 +213,6 @@ export default function ChatbotPage() {
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
       const model = getGenerativeModel(ai, { model: 'gemini-2.5-flash' });
       modelRef.current = model;
-      chatSessionRef.current = model.startChat();
       
       setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy bắt đầu cuộc trò chuyện hoặc tạo bài tập!' });
       
@@ -345,39 +358,74 @@ export default function ChatbotPage() {
         });
       }
 
-      let resultStream: GenerateContentStreamResult;
-
-      // Use generateContentStream for multimodal input or tutor mode.
-      // This doesn't use the chat session history directly for multimodal.
-      // We are managing history manually on the client side.
-      if (currentAttachment) {
-         resultStream = await modelRef.current.generateContentStream(parts);
-      } else {
-        // Fallback to chat session if no attachment for conversation history
-        if (!chatSessionRef.current) {
-          startNewChatSession();
-        }
-        resultStream = await chatSessionRef.current!.sendMessageStream(currentPrompt);
-      }
-      
       let responseText = "";
-      for await (const chunk of resultStream.stream) {
-        const chunkText = chunk.text();
-        responseText += chunkText;
-        
-        setChatHistory(prev => {
-          const newHistory = [...prev];
-          const lastMessageIndex = newHistory.findIndex(m => m.id === modelMessageId);
-          if (lastMessageIndex !== -1) {
-            let html = markedRef.current ? String(markedRef.current.parse(responseText)) : responseText;
-            html = processKatex(html);
-            newHistory[lastMessageIndex].content = html;
+
+      // In tutor mode, we don't stream because we need the full JSON object.
+      if (isTutorMode) {
+          if (!chatSessionRef.current) {
+             startNewChatSession();
           }
-          return newHistory;
-        });
+          const result = await chatSessionRef.current!.sendMessage(currentPrompt);
+          responseText = result.response.text();
+
+          setChatHistory(prev => {
+              const newHistory = [...prev];
+              const lastMessageIndex = newHistory.findIndex(m => m.id === modelMessageId);
+              if (lastMessageIndex !== -1) {
+                  try {
+                      // Attempt to parse the JSON response
+                      const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
+                      const match = responseText.match(jsonRegex);
+                      const parsableText = match ? match[1] : responseText;
+                      
+                      const parsedResponse = JSON.parse(parsableText);
+                      
+                      let html = markedRef.current ? String(markedRef.current.parse(parsedResponse.mainResponse || '')) : (parsedResponse.mainResponse || '');
+                      html = processKatex(html);
+                      
+                      newHistory[lastMessageIndex].content = html;
+                      newHistory[lastMessageIndex].suggestedPrompts = parsedResponse.suggestedPrompts || [];
+                  } catch (e) {
+                      // Fallback: If parsing fails, treat the whole thing as a normal text response
+                      let html = markedRef.current ? String(markedRef.current.parse(responseText)) : responseText;
+                      html = processKatex(html);
+                      newHistory[lastMessageIndex].content = html;
+                  }
+              }
+              return newHistory;
+          });
+      } else {
+          // Standard streaming response for non-tutor mode
+          let resultStream: GenerateContentStreamResult;
+
+          if (currentAttachment) {
+             resultStream = await modelRef.current.generateContentStream(parts);
+          } else {
+            if (!chatSessionRef.current) {
+              startNewChatSession();
+            }
+            resultStream = await chatSessionRef.current!.sendMessageStream(currentPrompt);
+          }
+          
+          for await (const chunk of resultStream.stream) {
+            const chunkText = chunk.text();
+            responseText += chunkText;
+            
+            setChatHistory(prev => {
+              const newHistory = [...prev];
+              const lastMessageIndex = newHistory.findIndex(m => m.id === modelMessageId);
+              if (lastMessageIndex !== -1) {
+                let html = markedRef.current ? String(markedRef.current.parse(responseText)) : responseText;
+                html = processKatex(html);
+                newHistory[lastMessageIndex].content = html;
+              }
+              return newHistory;
+            });
+          }
       }
 
-      // After streaming is complete, scroll to the top of the AI's response
+
+      // After streaming/response is complete, scroll to the top of the AI's response
       setTimeout(() => {
         const messageElement = document.getElementById(modelMessageId);
         const viewport = scrollAreaRef.current?.querySelector('[data-radix-scroll-area-viewport]');
@@ -1035,17 +1083,39 @@ export default function ChatbotPage() {
               {msg.role === 'user' && <User className="h-6 w-6 text-muted-foreground flex-shrink-0 mt-1" />}
             </div>
             {msg.role === 'model' && msg.content && !msg.content.startsWith('<p class="text-red-500">') && (
-              <div className="flex justify-start mt-2 ml-9">
+              <div className="flex justify-start items-center flex-wrap gap-2 mt-2 ml-9">
                   {!msg.summary && (
                       <Button 
                           variant="ghost" 
                           size="sm" 
                           onClick={() => handleSummarize(msg.id)}
                           disabled={msg.isSummarizing}
+                          className="text-muted-foreground"
                       >
                           <Library className="mr-2 h-4 w-4"/>
                           {msg.isSummarizing ? 'Đang tóm tắt...' : 'Tóm tắt'}
                       </Button>
+                  )}
+                  {msg.suggestedPrompts && msg.suggestedPrompts.length > 0 && (
+                     <>
+                        <Separator orientation="vertical" className="h-6" />
+                        {msg.suggestedPrompts.map((p, i) => (
+                           <Button 
+                                key={i} 
+                                variant="outline" 
+                                size="sm" 
+                                className="text-left"
+                                onClick={() => {
+                                    setPrompt(p);
+                                    // Focus on the input after setting the prompt
+                                    document.getElementById('promptInput')?.focus();
+                                }}
+                           >
+                                <Lightbulb className="mr-2 h-4 w-4 text-amber-500"/>
+                                {p}
+                           </Button>
+                        ))}
+                     </>
                   )}
               </div>
             )}
@@ -1518,3 +1588,5 @@ export default function ChatbotPage() {
     </div>
   );
 }
+
+    
