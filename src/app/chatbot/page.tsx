@@ -12,7 +12,7 @@ import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession, type GenerateContentResult, type Part, type GenerateContentStreamResult } from 'firebase/ai';
+import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession, type GenerateContentResult, type Part, type GenerateContentStreamResult, type StartChatParams } from 'firebase/ai';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
 import {
@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import Image from 'next/image';
 import { useToast } from "@/hooks/use-toast";
+import { Switch } from "@/components/ui/switch";
 import {
   Tooltip,
   TooltipContent,
@@ -96,6 +97,15 @@ interface LessonContent {
   };
 }
 
+const tutorSystemInstruction = `You are an expert tutor assisting a student with their homework. If the student provides a homework problem, ask the student if they want:
+
+*   The answer: if the student chooses this, provide a structured, step-by-step explanation to solve the problem.
+*   Guidance: if the student chooses this, guide the student to solve their homework problem rather than solving it for them.
+*   Feedback: if the student chooses this, ask them to provide their current solution or attempt. Affirm their correct answer even if they didn't show work or give them feedback to correct their mistake.
+
+Always be on the lookout for correct answers (even if underspecified) and accept them at any time, even if you asked some intermediate question to guide them. If the student jumps to a correct answer, do not ask them to do any more work.
+`;
+
 export default function ChatbotPage() {
   const [prompt, setPrompt] = useState('');
   const [status, setStatus] = useState<{ type: StatusType; message: string }>({
@@ -143,6 +153,9 @@ export default function ChatbotPage() {
   // File Attachment State
   const [fileAttachment, setFileAttachment] = useState<FileAttachment | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Tutor Mode
+  const [isTutorMode, setIsTutorMode] = useState(false);
 
 
   const modelRef = useRef<GenerativeModel | null>(null);
@@ -193,6 +206,23 @@ export default function ChatbotPage() {
       setStatus({ type: 'error', message: `Lỗi khởi tạo: ${e.message}` });
     }
   }, []);
+  
+  const startNewChatSession = () => {
+    if (modelRef.current) {
+        const chatParams: StartChatParams = {};
+        if (isTutorMode) {
+            chatParams.systemInstruction = tutorSystemInstruction;
+        }
+        chatSessionRef.current = modelRef.current.startChat(chatParams);
+    }
+  };
+
+  useEffect(() => {
+    // Reset chat session whenever tutor mode changes to apply the system instruction
+    startNewChatSession();
+    // Clear history as the context has changed
+    setChatHistory([]); 
+  }, [isTutorMode]);
 
   const scrollToBottom = () => {
      if (scrollAreaRef.current) {
@@ -232,9 +262,7 @@ export default function ChatbotPage() {
 
   const clearChatState = () => {
     setChatHistory([]);
-     if (modelRef.current) {
-        chatSessionRef.current = modelRef.current.startChat();
-    }
+    startNewChatSession();
   }
   
   const handleNewSession = () => {
@@ -315,16 +343,17 @@ export default function ChatbotPage() {
 
       let resultStream: GenerateContentStreamResult;
 
-      // Use generateContentStream for multimodal input. This doesn't use the chat session history directly.
+      // Use generateContentStream for multimodal input or tutor mode.
+      // This doesn't use the chat session history directly for multimodal.
       // We are managing history manually on the client side.
       if (currentAttachment) {
          resultStream = await modelRef.current.generateContentStream(parts);
       } else {
         // Fallback to chat session if no attachment for conversation history
         if (!chatSessionRef.current) {
-          chatSessionRef.current = modelRef.current.startChat();
+          startNewChatSession();
         }
-        resultStream = await chatSessionRef.current.sendMessageStream(currentPrompt);
+        resultStream = await chatSessionRef.current!.sendMessageStream(currentPrompt);
       }
       
       let responseText = "";
@@ -490,13 +519,17 @@ export default function ChatbotPage() {
         
         if (result.type && result.quiz) {
             setExerciseType(result.type);
-            if ('questions' in result.quiz && Array.isArray(result.quiz.questions)) {
-                setExercise(result.quiz);
+            const quizContent = result.quiz as any;
+
+            if (quizContent.questions && Array.isArray(quizContent.questions)) {
+                setExercise(quizContent);
                 if (result.type === 'createFillInTheBlankQuiz') {
-                   setFillInTheBlankAnswers(Array((result.quiz.questions as FillInTheBlankQuestion[]).length).fill(''));
+                   setFillInTheBlankAnswers(Array((quizContent.questions as FillInTheBlankQuestion[]).length).fill(''));
                 }
-            } else if (['createMatchingQuiz', 'createSortingQuiz'].includes(result.type)) {
-                 setExercise({ questions: [result.quiz as AnyQuiz] });
+            } else if (['createMatchingQuiz', 'createSortingQuiz', 'createEssayQuiz'].includes(result.type)) {
+                 // This logic was incorrect for essay quizzes, now handled above.
+                 // Let's normalize single-question types into a questions array for consistency.
+                 setExercise({ questions: [quizContent] });
             } else {
                  throw new Error("Cấu trúc bài tập trả về không hợp lệ.");
             }
@@ -728,10 +761,14 @@ export default function ChatbotPage() {
 
     if (currentQuestionIndex >= questions.length) {
         const totalQuestions = questions.filter(q => q.hasOwnProperty('question') || q.hasOwnProperty('statement') || q.hasOwnProperty('title')).length;
+        const scoreableQuestions = questions.filter(q => q.hasOwnProperty('answer') || q.hasOwnProperty('isCorrect') || q.hasOwnProperty('correctAnswer')).length;
+        
         return (
             <div className="text-center space-y-4 p-6">
                 <h3 className="text-2xl font-bold">Hoàn thành!</h3>
-                <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {totalQuestions}</span></p>
+                {scoreableQuestions > 0 && (
+                  <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {scoreableQuestions}</span></p>
+                )}
                 <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
             </div>
         );
@@ -808,7 +845,7 @@ export default function ChatbotPage() {
                         </Card>
                     )}
                      <Button onClick={handleNextQuestion} variant="outline" className="w-full mt-4">
-                        {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
+                        {currentQuestionIndex === questions.length - 1 ? "Hoàn thành" : "Câu tiếp theo"}
                     </Button>
                 </div>
             );
@@ -823,9 +860,9 @@ export default function ChatbotPage() {
                             <CardTitle>Điền vào chỗ trống</CardTitle>
                         </CardHeader>
                         <CardContent>
-                             <div className="prose dark:prose-invert max-w-none">
+                             <div className="prose dark:prose-invert max-w-none flex flex-wrap items-center">
                                  {questionParts.map((part, index) => (
-                                     <span key={index}>
+                                     <React.Fragment key={index}>
                                          <span dangerouslySetInnerHTML={{ __html: renderHtml(part) }} />
                                          {index < questionParts.length - 1 && (
                                              <Input
@@ -839,7 +876,7 @@ export default function ChatbotPage() {
                                                  }}
                                              />
                                          )}
-                                     </span>
+                                     </React.Fragment>
                                  ))}
                              </div>
                         </CardContent>
@@ -1274,6 +1311,29 @@ export default function ChatbotPage() {
                 <Send className="h-4 w-4"/>
               </Button>
            </div>
+        </div>
+        <Separator />
+         <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <Switch 
+                  id="tutor-mode" 
+                  checked={isTutorMode} 
+                  onCheckedChange={setIsTutorMode} 
+                />
+                <Label htmlFor="tutor-mode" className="flex items-center cursor-pointer">
+                  Chế độ Gia sư
+                  <TooltipProvider>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <ShieldQuestion className="ml-1.5 h-4 w-4 text-muted-foreground" />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                            <p className="max-w-xs p-1">Khi bật, AI sẽ đóng vai trò là một gia sư, hướng dẫn bạn giải quyết vấn đề thay vì đưa ra câu trả lời ngay lập tức.</p>
+                        </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </Label>
+              </div>
         </div>
         <Separator />
          <div className="flex flex-col sm:flex-row gap-2">
