@@ -1225,7 +1225,7 @@ export default function ChatbotPage() {
                   </SelectContent>
                 </Select>
             </div>
-            {selectedExerciseType === 'multiple_choice' && (
+            {selectedExerciseType !== 'essay' && (
                 <div className="grid grid-cols-4 items-center gap-4">
                   <Label htmlFor="num-questions" className="text-right">
                     Số câu hỏi
@@ -1332,5 +1332,3 @@ export default function ChatbotPage() {
     </div>
   );
 }
-
-    
