@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import Image from 'next/image';
 import { useToast } from "@/hooks/use-toast";
+import { createExercise as createExerciseAction, type Quiz, type EssayQuestion, type ExerciseType, type Difficulty } from './actions';
 
 
 const firebaseConfig = {
@@ -44,11 +45,9 @@ const firebaseConfig = {
 
 type StatusType = 'info' | 'success' | 'error';
 type ChatRole = 'user' | 'model';
-type Difficulty = 'Dễ' | 'Trung bình' | 'Khó';
 type ViewType = 'chat' | 'exercise' | 'learning_path';
 type PathLength = 'Tóm tắt (3-4 bước)' | 'Tiêu chuẩn (5-6 bước)' | 'Chi tiết (7-9 bước)';
 type LearnerLevel = 'Người mới bắt đầu' | 'Người có kiến thức cơ bản' | 'Người muốn tìm hiểu nâng cao';
-type ExerciseType = 'multiple_choice' | 'essay';
 
 interface FileAttachment {
   dataUrl: string;
@@ -63,19 +62,7 @@ interface ChatMessage {
   attachment?: FileAttachment;
 }
 
-interface QuizQuestion {
-  question: string;
-  options: string[];
-  answer: string;
-  explanation: string;
-}
-
-interface EssayQuestion {
-  question: string;
-  answer: string;
-}
-
-type ExerciseContent = QuizQuestion[] | EssayQuestion;
+type ExerciseContent = Quiz | EssayQuestion | null;
 
 interface LearningPath {
   topic: string;
@@ -104,8 +91,7 @@ export default function ChatbotPage() {
   const chatSessionRef = useRef<ChatSession | null>(null);
 
   // Exercise State
-  const [exercise, setExercise] = useState<ExerciseContent | null>(null);
-  const [exerciseType, setExerciseType] = useState<ExerciseType>('multiple_choice');
+  const [exercise, setExercise] = useState<ExerciseContent>(null);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number | null>(null);
   const [score, setScore] = useState(0);
   const [feedback, setFeedback] = useState<{ isCorrect: boolean; explanation: string } | null>(null);
@@ -124,6 +110,7 @@ export default function ChatbotPage() {
   const [numQuestions, setNumQuestions] = useState<number>(3);
   const [difficulty, setDifficulty] = useState<Difficulty>('Trung bình');
   const [exerciseTopic, setExerciseTopic] = useState('');
+  const [exerciseType, setExerciseType] = useState<ExerciseType>('multiple_choice');
 
   // Path Options
   const [pathTopic, setPathTopic] = useState('');
@@ -394,104 +381,56 @@ export default function ChatbotPage() {
   const createExercise = async () => {
     setIsExerciseOptionsModalOpen(false);
     setCurrentView('exercise');
-
-    let finalTopic = exerciseTopic.trim();
-    if (!finalTopic) {
-         if (chatHistory.length > 0) {
-            finalTopic = "nội dung cuộc trò chuyện";
-         } else {
-            setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
-            setCurrentView('chat');
-            return;
-         }
-    }
-
-    const basePrompt = `Bạn là một AI chuyên tạo ra các bài tập giáo dục.`;
-    const topicPrompt = (chatHistory.length > 0 && finalTopic === "nội dung cuộc trò chuyện")
-        ? `Dựa trên lịch sử cuộc trò chuyện sau: "${chatHistory.map(m => m.content.replace(/<[^>]*>?/gm, '')).join('; ')}".`
-        : `Về chủ đề: "${finalTopic}".`;
-
-    const multipleChoicePromptTail = `
-    Tạo ${numQuestions} câu hỏi trắc nghiệm với độ khó ${difficulty}.
-    PHẢN HỒI CỦA BẠN BẮT BUỘC CHỈ LÀ MỘT KHỐI MÃ JSON DUY NHẤT. TUYỆT ĐỐI KHÔNG thêm bất kỳ văn bản giới thiệu, kết luận hay giải thích nào bên ngoài khối mã.
-    Cấu trúc PHẢI là một mảng JSON hợp lệ của các đối tượng. Mỗi đối tượng phải có các khóa: "question", "options" (một mảng gồm 4 chuỗi), "answer" (chuỗi đáp án đúng đầy đủ), và "explanation".
-    Giá trị của "explanation" BẮT BUỘC bằng tiếng Việt và cung cấp lý do chi tiết, sâu sắc tại sao câu trả lời đó đúng.
-    VÍ DỤ:\n\`\`\`json
-[
-  {
-    "question": "Vị vua nào đã dời đô từ Hoa Lư về thành Đại La và đổi tên thành Thăng Long?",
-    "options": ["Lý Thái Tổ", "Trần Thái Tông", "Lê Lợi", "Ngô Quyền"],
-    "answer": "Lý Thái Tổ",
-    "explanation": "Năm 1010, vua Lý Thái Tổ, người sáng lập ra nhà Lý, đã nhận thấy thành Đại La (Hà Nội ngày nay) có vị thế 'rồng cuộn hổ ngồi', rất thuận lợi để trở thành trung tâm chính trị, kinh tế của đất nước. Vì vậy, ông đã quyết định dời đô từ Hoa Lư (Ninh Bình) về Đại La và đổi tên thành Thăng Long với ước mong quốc gia sẽ thịnh vượng."
-  }
-]
-\`\`\``;
-
-    const essayPromptTail = `
-    Tạo một đề bài tự luận với độ khó ${difficulty}.
-    PHẢN HỒI CỦA BẠN BẮT BUỘC CHỈ LÀ MỘT KHỐI MÃ JSON DUY NHẤT. TUYỆT ĐỐI KHÔNG thêm bất kỳ văn bản giới thiệu, kết luận hay giải thích nào bên ngoài khối mã.
-    Cấu trúc PHẢI là một đối tượng JSON hợp lệ với khóa "question" và khóa "answer".
-    Giá trị của "answer" BẮT BUỘC bằng tiếng Việt và cung cấp một đáp án gợi ý chi tiết, sâu sắc cho học sinh.
-    VÍ DỤ:\n\`\`\`json
-{
-  "question": "Phân tích ý nghĩa của việc dời đô từ Hoa Lư về Thăng Long của vua Lý Thái Tổ.",
-  "answer": "Việc dời đô của Lý Thái Tổ không chỉ là một quyết định địa lý mà còn mang ý nghĩa chính trị và văn hóa sâu sắc. Về mặt chính trị, nó khẳng định sự tự chủ của quốc gia, thoát khỏi địa thế phòng thủ ở vùng núi Hoa Lư để hướng ra một trung tâm đồng bằng rộng lớn, thuận lợi cho việc phát triển kinh tế và giao thương. Về văn hóa, tên gọi 'Thăng Long' (Rồng bay lên) thể hiện khát vọng về một quốc gia phát triển hưng thịnh."
-}
-\`\`\``;
-
-    const exercisePrompt = `${basePrompt} ${topicPrompt} ${exerciseType === 'multiple_choice' ? multipleChoicePromptTail : essayPromptTail}`;
-
     setIsLoading(true);
     clearExerciseState();
     clearLearningPathState();
-    setExercise([]); 
+    
+    let finalTopic = exerciseTopic.trim();
+    if (!finalTopic) {
+        if (chatHistory.length > 0) {
+            finalTopic = "nội dung cuộc trò chuyện gần đây";
+        } else {
+            setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
+            setCurrentView('chat');
+            setIsLoading(false);
+            return;
+        }
+    }
+
+    setExercise(null);
     setStatus({ type: 'info', message: `Đang tạo bài tập về "${finalTopic}"...` });
 
     try {
-        if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
-        const result = await modelRef.current.generateContent(exercisePrompt);
-        let text = result.response.text();
+        const chatHistoryText = chatHistory.length > 0
+            ? `Conversation History: --- ${chatHistory.map(m => m.content.replace(/<[^>]*>?/gm, '')).join('; ')} ---`
+            : "";
 
-        let jsonString = text;
-        const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
-        const match = text.match(jsonRegex);
+        const result = await createExerciseAction({
+            topic: finalTopic,
+            difficulty: difficulty,
+            numQuestions: numQuestions,
+            type: exerciseType,
+            chatHistory: chatHistoryText,
+        });
 
-        if (match && match[1]) {
-            jsonString = match[1];
-        } else {
-            const firstBracket = jsonString.indexOf('[');
-            const lastBracket = jsonString.lastIndexOf(']');
-            const firstBrace = jsonString.indexOf('{');
-            const lastBrace = jsonString.lastIndexOf('}');
-
-            if (exerciseType === 'multiple_choice' && firstBracket !== -1 && lastBracket !== -1 && firstBracket < lastBracket) {
-                jsonString = jsonString.substring(firstBracket, lastBracket + 1);
-            } else if (exerciseType === 'essay' && firstBrace !== -1 && lastBrace !== -1 && firstBrace < lastBrace) {
-                jsonString = jsonString.substring(firstBrace, lastBrace + 1);
-            }
+        if (result.error) {
+            throw new Error(result.error);
         }
-        
-        try {
-            const exerciseData = JSON.parse(jsonString);
-            setExercise(exerciseData);
-            if(exerciseType === 'multiple_choice') {
+
+        if (result.quiz) {
+            setExercise(result.quiz);
+            if (result.type === 'multiple_choice') {
                 setCurrentQuestionIndex(0);
             }
             setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
-        } catch (jsonError) {
-             console.error("Lỗi phân tích JSON:", jsonError, "\nChuỗi gốc:", text, "\nChuỗi đã trích xuất:", jsonString);
-             throw new Error("AI không trả về định dạng JSON hợp lệ.");
+        } else {
+            throw new Error("AI không thể tạo bài tập với yêu cầu này.");
         }
 
-    } catch (error: any)
-    {
-        console.error("Lỗi khi xử lý dữ liệu:", error);
-        let errorMessage = `Không thể tạo: ${error.message}`;
-        if (error.message.includes("JSON")) {
-            errorMessage = "AI đã trả về dữ liệu không hợp lệ. Vui lòng thử lại với một chủ đề khác.";
-        }
-        setStatus({ type: 'error', message: errorMessage });
-        setCurrentView('chat'); 
+    } catch (error: any) {
+        console.error("Lỗi khi tạo bài tập:", error);
+        setStatus({ type: 'error', message: `Không thể tạo: ${error.message}` });
+        setCurrentView('chat');
         setExercise(null);
     } finally {
         setIsLoading(false);
@@ -612,8 +551,8 @@ export default function ChatbotPage() {
   };
 
   const handleAnswer = (option: string) => {
-    if (exercise && Array.isArray(exercise) && currentQuestionIndex !== null) {
-      const currentQuestion = exercise[currentQuestionIndex];
+    if (exercise && "questions" in exercise && exercise.questions && currentQuestionIndex !== null) {
+      const currentQuestion = exercise.questions[currentQuestionIndex];
       const isCorrect = option === currentQuestion.answer;
       setSelectedOption(option);
       setFeedback({ isCorrect, explanation: currentQuestion.explanation });
@@ -624,12 +563,12 @@ export default function ChatbotPage() {
   };
 
   const handleNextQuestion = () => {
-    if (exercise && Array.isArray(exercise) && currentQuestionIndex !== null && currentQuestionIndex < exercise.length - 1) {
+    if (exercise && "questions" in exercise && exercise.questions && currentQuestionIndex !== null && currentQuestionIndex < exercise.questions.length - 1) {
       setCurrentQuestionIndex(prev => prev! + 1);
       setFeedback(null);
       setSelectedOption(null);
     } else {
-      setCurrentQuestionIndex(exercise && Array.isArray(exercise) ? exercise.length : null);
+      setCurrentQuestionIndex(exercise && "questions" in exercise && exercise.questions ? exercise.questions.length : null);
     }
   };
   
@@ -662,7 +601,7 @@ export default function ChatbotPage() {
     }
 
     // Multiple Choice Quiz
-    if (Array.isArray(exercise)) {
+    if ("questions" in exercise && exercise.questions) {
         if (currentQuestionIndex === null) {
              return (
                 isLoading && (
@@ -673,17 +612,17 @@ export default function ChatbotPage() {
             );
         }
 
-        if (currentQuestionIndex >= exercise.length) {
+        if (currentQuestionIndex >= exercise.questions.length) {
             return (
                 <div className="text-center space-y-4 p-6">
                     <h3 className="text-2xl font-bold">Hoàn thành!</h3>
-                    <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {exercise.length}</span></p>
+                    <p className="text-lg">Điểm của bạn: <span className="font-bold text-primary">{score} / {exercise.questions.length}</span></p>
                     <Button onClick={handleReturnToChat}>Quay lại cuộc trò chuyện</Button>
                 </div>
             );
         }
 
-        const question = exercise[currentQuestionIndex];
+        const question = exercise.questions[currentQuestionIndex];
         return (
             <div className="space-y-4 p-6">
                 <p className="font-semibold text-lg" dangerouslySetInnerHTML={{ __html: renderHtml(question.question) }} />
@@ -717,7 +656,7 @@ export default function ChatbotPage() {
                         </div>
                         <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: renderHtml(feedback.explanation) }} />
                         <Button className="mt-4 w-full" onClick={handleNextQuestion}>
-                           {currentQuestionIndex === exercise.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
+                           {currentQuestionIndex === exercise.questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                         </Button>
                     </div>
                 )}
@@ -1136,7 +1075,9 @@ export default function ChatbotPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button onClick={createExercise} disabled={!exerciseTopic.trim()}>Bắt đầu</Button>
+            <Button onClick={createExercise} disabled={!exerciseTopic.trim() || isLoading}>
+              {isLoading && currentView === 'exercise' ? 'Đang tạo...' : 'Bắt đầu'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
