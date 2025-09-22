@@ -31,6 +31,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Separator } from '@/components/ui/separator';
 import Image from 'next/image';
 import { useToast } from "@/hooks/use-toast";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { 
     createExercise as createExerciseAction, 
     type AnyQuiz, 
@@ -484,10 +490,7 @@ export default function ChatbotPage() {
         
         if (result.type && result.quiz) {
             setExerciseType(result.type);
-
-            if (result.type === 'createEssayQuiz' && 'questions' in result.quiz && Array.isArray(result.quiz.questions)) {
-                setExercise(result.quiz);
-            } else if ('questions' in result.quiz && Array.isArray(result.quiz.questions)) {
+            if ('questions' in result.quiz && Array.isArray(result.quiz.questions)) {
                 setExercise(result.quiz);
                 if (result.type === 'createFillInTheBlankQuiz') {
                    setFillInTheBlankAnswers(Array((result.quiz.questions as FillInTheBlankQuestion[]).length).fill(''));
@@ -1228,16 +1231,33 @@ export default function ChatbotPage() {
               }}
           />
           <div className="absolute right-2 top-2 flex gap-1">
-             <Button
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isLoading}
-                title="Đính kèm tệp"
-              >
-                <Paperclip className="h-4 w-4" />
-              </Button>
+             <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isLoading}
+                    >
+                      <Paperclip className="h-4 w-4" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <div className="max-w-xs p-1">
+                      <p className="font-bold">Đính kèm tệp</p>
+                      <p className="text-xs text-muted-foreground">
+                        Hỗ trợ: Ảnh, Âm thanh, Video, PDF, Văn bản.
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Dung lượng tối đa: 4MB.
+                      </p>
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+
               <input
                 type="file"
                 ref={fileInputRef}
