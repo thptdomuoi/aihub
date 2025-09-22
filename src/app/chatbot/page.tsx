@@ -1237,7 +1237,7 @@ export default function ChatbotPage() {
                 ref={fileInputRef}
                 onChange={handleFileChange}
                 className="hidden"
-                accept="image/*,audio/mpeg,audio/wav,audio/ogg,audio/flac,audio/aac,application/pdf,.txt,.csv"
+                accept="image/*,audio/*,application/pdf,.txt,.csv"
               />
               <Button
                 size="icon"
