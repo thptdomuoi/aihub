@@ -107,14 +107,24 @@ const createMultipleChoiceQuiz: FunctionDeclaration = {
 
 const createEssayQuiz: FunctionDeclaration = {
     name: 'createEssayQuiz',
-    description: 'Tạo một đề bài tự luận về một chủ đề và độ khó cho trước.',
+    description: 'Tạo một hoặc nhiều đề bài tự luận về một chủ đề và độ khó cho trước.',
     parameters: {
         type: 'OBJECT',
         properties: {
-            question: { type: 'STRING', description: 'Nội dung đề bài tự luận.' },
-            answer: { type: 'STRING', description: 'Đáp án gợi ý chi tiết cho đề bài.' }
+             questions: {
+                type: 'ARRAY',
+                description: 'Một mảng các đề bài tự luận.',
+                items: {
+                    type: 'OBJECT',
+                    properties: {
+                        question: { type: 'STRING', description: 'Nội dung đề bài tự luận.' },
+                        answer: { type: 'STRING', description: 'Đáp án gợi ý chi tiết cho đề bài.' }
+                    },
+                     required: ['question', 'answer']
+                }
+            }
         },
-        required: ['question', 'answer']
+        required: ['questions']
     }
 };
 

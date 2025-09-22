@@ -442,6 +442,10 @@ export default function ChatbotPage() {
                 if (result.type === 'createFillInTheBlankQuiz') {
                    setFillInTheBlankAnswers(Array((result.quiz.questions as FillInTheBlankQuestion[]).length).fill(''));
                 }
+            } else if (result.type === 'createEssayQuiz') {
+                // Handle single essay question returned not in a "questions" array
+                setExercise({ questions: [result.quiz as EssayQuestion] });
+                setCurrentQuestionIndex(0);
             }
             setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
         } else {
@@ -724,7 +728,7 @@ export default function ChatbotPage() {
                  <div className="space-y-4 p-6">
                     <Card>
                         <CardHeader>
-                            <CardTitle>Đề bài</CardTitle>
+                            <CardTitle>Đề bài {currentQuestionIndex + 1}</CardTitle>
                         </CardHeader>
                         <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.question) }} />
                     </Card>
@@ -743,22 +747,15 @@ export default function ChatbotPage() {
                             <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.answer) }}/>
                         </Card>
                     )}
-                     <Button onClick={handleReturnToChat} variant="outline" className="w-full">
-                        Quay lại cuộc trò chuyện
+                     <Button onClick={handleNextQuestion} variant="outline" className="w-full mt-4">
+                        {currentQuestionIndex === questions.length - 1 ? "Quay lại cuộc trò chuyện" : "Câu tiếp theo"}
                     </Button>
                 </div>
             );
 
         case 'createFillInTheBlankQuiz':
             const fib = question as FillInTheBlankQuestion;
-            const fibHtml = renderHtml(fib.question.replace(
-                /___/g,
-                `<input class="inline-block border-b-2 border-dashed mx-2 p-1 bg-transparent w-48" 
-                        value="${fillInTheBlankAnswers[currentQuestionIndex] || ''}" 
-                        ${feedback ? 'disabled' : ''}
-                        onchange="this.setAttribute('value', this.value)"
-                 />`
-            ));
+            const questionParts = fib.question.split('___');
             return (
                 <div className="p-6 space-y-4">
                     <Card>
@@ -766,16 +763,25 @@ export default function ChatbotPage() {
                             <CardTitle>Điền vào chỗ trống</CardTitle>
                         </CardHeader>
                         <CardContent>
-                             <div className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: fibHtml.replace(/onchange="this.setAttribute\('value', this.value\)"/g, '') }} 
-                             onChange={(e) => {
-                                 const target = e.target as HTMLInputElement;
-                                 if (target.tagName === 'INPUT') {
-                                    const newAnswers = [...fillInTheBlankAnswers];
-                                    newAnswers[currentQuestionIndex] = target.value;
-                                    setFillInTheBlankAnswers(newAnswers);
-                                 }
-                             }}
-                             />
+                             <div className="prose dark:prose-invert max-w-none">
+                                 {questionParts.map((part, index) => (
+                                     <React.Fragment key={index}>
+                                         <span dangerouslySetInnerHTML={{ __html: renderHtml(part) }} />
+                                         {index < questionParts.length - 1 && (
+                                             <Input
+                                                 className="inline-block border-b-2 border-dashed mx-2 p-1 bg-transparent w-48"
+                                                 value={fillInTheBlankAnswers[currentQuestionIndex] || ''}
+                                                 disabled={!!feedback}
+                                                 onChange={(e) => {
+                                                     const newAnswers = [...fillInTheBlankAnswers];
+                                                     newAnswers[currentQuestionIndex] = e.target.value;
+                                                     setFillInTheBlankAnswers(newAnswers);
+                                                 }}
+                                             />
+                                         )}
+                                     </React.Fragment>
+                                 ))}
+                             </div>
                         </CardContent>
                     </Card>
                     {!feedback && (
@@ -1225,22 +1231,22 @@ export default function ChatbotPage() {
                   </SelectContent>
                 </Select>
             </div>
-            {selectedExerciseType !== 'essay' && (
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="num-questions" className="text-right">
-                    Số câu hỏi
-                  </Label>
-                  <Input
-                    id="num-questions"
-                    type="number"
-                    value={numQuestions}
-                    onChange={(e) => setNumQuestions(Math.max(1, parseInt(e.target.value, 10) || 1))}
-                    className="col-span-3"
-                    min="1"
-                    max="10"
-                  />
-                </div>
-            )}
+            
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="num-questions" className="text-right">
+                Số câu hỏi
+              </Label>
+              <Input
+                id="num-questions"
+                type="number"
+                value={numQuestions}
+                onChange={(e) => setNumQuestions(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                className="col-span-3"
+                min="1"
+                max="10"
+              />
+            </div>
+            
             <div className="grid grid-cols-4 items-center gap-4">
               <Label className="text-right">Độ khó</Label>
               <RadioGroup
