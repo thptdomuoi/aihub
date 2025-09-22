@@ -17,27 +17,23 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-8">
-      <div className="text-center">
+      <div className="text-center space-y-6">
         <h1 className="text-3xl font-bold font-headline tracking-tight sm:text-4xl md:text-5xl">
           Chào mừng đến với Đỗ Mười Hub
         </h1>
-        <p className="mt-4 max-w-2xl mx-auto text-lg text-muted-foreground">
-          Cổng thông tin dành cho bạn. Hãy chọn vai trò của mình để xem thông tin cá nhân hóa.
-        </p>
-      </div>
-
-      <div className="flex justify-center">
-        <Tabs
-          defaultValue="student"
-          onValueChange={(value) => setRole(value as Role)}
-          className="w-auto"
-        >
-          <TabsList className="grid w-full grid-cols-3 bg-primary/10 p-1.5 h-12 rounded-full">
-            <TabsTrigger value="student" className="rounded-full !text-base data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Học sinh</TabsTrigger>
-            <TabsTrigger value="teacher" className="rounded-full !text-base data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Giáo viên</TabsTrigger>
-            <TabsTrigger value="parent" className="rounded-full !text-base data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Phụ huynh</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex justify-center">
+            <Tabs
+            defaultValue="student"
+            onValueChange={(value) => setRole(value as Role)}
+            className="w-auto"
+            >
+            <TabsList className="grid w-full grid-cols-3 bg-primary/10 p-1.5 h-12 rounded-full">
+                <TabsTrigger value="student" className="rounded-full !text-base data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Học sinh</TabsTrigger>
+                <TabsTrigger value="teacher" className="rounded-full !text-base data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Giáo viên</TabsTrigger>
+                <TabsTrigger value="parent" className="rounded-full !text-base data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Phụ huynh</TabsTrigger>
+            </TabsList>
+            </Tabs>
+        </div>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
