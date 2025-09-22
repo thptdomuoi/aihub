@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, type ReactNode } from 'react';
 import Header from '@/components/header';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -12,7 +12,7 @@ import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession, type GenerateContentResult, type Part, type GenerateContentStreamResult, type StartChatParams } from 'firebase/ai';
+import { getAI, getGenerativeModel, GoogleAIBackend, type GenerativeModel, type ChatSession, type GenerateContentResult, type Part, type GenerateContentStreamResult, type StartChatParams, type Content } from 'firebase/ai';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
 import {
@@ -82,7 +82,7 @@ interface ChatMessage {
   isSummarizing?: boolean;
 }
 
-type ExerciseContent = { questions: AnyQuiz[] } | AnyQuiz | null;
+type ExerciseContent = { questions: AnyQuiz[] } | null;
 
 
 interface LearningPath {
@@ -97,14 +97,18 @@ interface LessonContent {
   };
 }
 
-const tutorSystemInstruction = `You are an expert tutor assisting a student with their homework. If the student provides a homework problem, ask the student if they want:
+const tutorSystemInstruction: Content = {
+    role: "model",
+    parts: [{
+        text: `You are an expert tutor assisting a student with their homework. If the student provides a homework problem, ask the student if they want:
 
 *   The answer: if the student chooses this, provide a structured, step-by-step explanation to solve the problem.
 *   Guidance: if the student chooses this, guide the student to solve their homework problem rather than solving it for them.
 *   Feedback: if the student chooses this, ask them to provide their current solution or attempt. Affirm their correct answer even if they didn't show work or give them feedback to correct their mistake.
 
-Always be on the lookout for correct answers (even if underspecified) and accept them at any time, even if you asked some intermediate question to guide them. If the student jumps to a correct answer, do not ask them to do any more work.
-`;
+Always be on the lookout for correct answers (even if underspecified) and accept them at any time, even if you asked some intermediate question to guide them. If the student jumps to a correct answer, do not ask them to do any more work.`
+    }]
+};
 
 export default function ChatbotPage() {
   const [prompt, setPrompt] = useState('');
@@ -526,9 +530,8 @@ export default function ChatbotPage() {
                 if (result.type === 'createFillInTheBlankQuiz') {
                    setFillInTheBlankAnswers(Array((quizContent.questions as FillInTheBlankQuestion[]).length).fill(''));
                 }
-            } else if (['createMatchingQuiz', 'createSortingQuiz', 'createEssayQuiz'].includes(result.type)) {
-                 // This logic was incorrect for essay quizzes, now handled above.
-                 // Let's normalize single-question types into a questions array for consistency.
+            } else if (['createMatchingQuiz', 'createSortingQuiz'].includes(result.type)) {
+                 // For single-question types that aren't arrays, normalize them.
                  setExercise({ questions: [quizContent] });
             } else {
                  throw new Error("Cấu trúc bài tập trả về không hợp lệ.");
@@ -664,7 +667,7 @@ export default function ChatbotPage() {
   };
 
   const handleMultipleChoiceAnswer = (option: string) => {
-    if (exercise && 'questions' in exercise && Array.isArray(exercise.questions) && currentQuestionIndex !== null) {
+    if (exercise?.questions && currentQuestionIndex !== null) {
       const currentQuestion = exercise.questions[currentQuestionIndex] as QuizQuestion;
       const isCorrect = option === currentQuestion.answer;
       setSelectedOption(option);
@@ -676,7 +679,7 @@ export default function ChatbotPage() {
   };
 
   const handleTrueFalseAnswer = (answer: boolean) => {
-    if (exercise && 'questions' in exercise && Array.isArray(exercise.questions) && currentQuestionIndex !== null) {
+    if (exercise?.questions && currentQuestionIndex !== null) {
         const currentQuestion = exercise.questions[currentQuestionIndex] as TrueFalseQuestion;
         const isCorrect = answer === currentQuestion.isCorrect;
         setSelectedOption(answer.toString());
@@ -688,7 +691,7 @@ export default function ChatbotPage() {
   };
   
   const handleFillInTheBlankCheck = () => {
-    if (exercise && 'questions' in exercise && Array.isArray(exercise.questions) && currentQuestionIndex !== null) {
+    if (exercise?.questions && currentQuestionIndex !== null) {
         const currentQuestion = exercise.questions[currentQuestionIndex] as FillInTheBlankQuestion;
         const isCorrect = fillInTheBlankAnswers[currentQuestionIndex]?.trim().toLowerCase() === currentQuestion.correctAnswer.trim().toLowerCase();
         setFeedback({ isCorrect, explanation: currentQuestion.explanation });
@@ -699,7 +702,7 @@ export default function ChatbotPage() {
   };
 
   const handleNextQuestion = () => {
-    if (exercise && 'questions' in exercise && Array.isArray(exercise.questions) && currentQuestionIndex !== null && currentQuestionIndex < exercise.questions.length - 1) {
+    if (exercise?.questions && currentQuestionIndex !== null && currentQuestionIndex < exercise.questions.length - 1) {
       const nextIndex = currentQuestionIndex + 1;
       setCurrentQuestionIndex(nextIndex);
       setFeedback(null);
@@ -711,7 +714,7 @@ export default function ChatbotPage() {
          newAnswers[nextIndex] = '';
          setFillInTheBlankAnswers(newAnswers);
       }
-    } else if (exercise && 'questions' in exercise && Array.isArray(exercise.questions)) {
+    } else if (exercise?.questions) {
       // Finished last question
       setCurrentQuestionIndex(exercise.questions.length);
     } else {
@@ -720,16 +723,17 @@ export default function ChatbotPage() {
     }
   };
   
-  const renderHtml = (content: string) => {
-      if (!markedRef.current) {
-        return processKatex(String(content));
-      }
-      try {
-        const html = markedRef.current.parse(String(content));
-        return processKatex(String(html));
-      } catch (e) {
-        return processKatex(String(content));
-      }
+  const renderHtml = (content: string): { __html: string } => {
+    if (!content) return { __html: '' };
+    let processedContent = content;
+    if (markedRef.current) {
+        try {
+            processedContent = String(markedRef.current.parse(processedContent));
+        } catch (e) {
+            // Ignore parsing errors, proceed with original content
+        }
+    }
+    return { __html: processKatex(processedContent) };
   };
 
   const getStatusVariant = (): 'default' | 'destructive' => {
@@ -748,8 +752,7 @@ export default function ChatbotPage() {
         );
     }
     
-    // Normalize exercise to always have a questions array
-    const questions = ('questions' in exercise && Array.isArray(exercise.questions)) ? exercise.questions : [];
+    const questions = exercise.questions ?? [];
 
     if (currentQuestionIndex === null || questions.length === 0) {
          return (
@@ -781,7 +784,7 @@ export default function ChatbotPage() {
         const mcq = question as QuizQuestion;
         return (
             <div className="space-y-4 p-6">
-                <p className="font-semibold text-lg" dangerouslySetInnerHTML={{ __html: renderHtml(mcq.question) }} />
+                <p className="font-semibold text-lg" dangerouslySetInnerHTML={renderHtml(mcq.question)} />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     {mcq.options.map((option, index) => {
                         const isSelected = selectedOption === option;
@@ -810,7 +813,7 @@ export default function ChatbotPage() {
                            {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
                            <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                         </div>
-                        <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: renderHtml(feedback.explanation) }} />
+                        <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={renderHtml(feedback.explanation)} />
                         <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                            {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                         </Button>
@@ -827,7 +830,7 @@ export default function ChatbotPage() {
                         <CardHeader>
                             <CardTitle>Đề bài {currentQuestionIndex + 1}</CardTitle>
                         </CardHeader>
-                        <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.question) }} />
+                        <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={renderHtml(essay.question)} />
                     </Card>
                     
                     {!isAnswerVisible && (
@@ -841,7 +844,7 @@ export default function ChatbotPage() {
                             <CardHeader>
                                 <CardTitle>Đáp án gợi ý</CardTitle>
                             </CardHeader>
-                            <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: renderHtml(essay.answer) }}/>
+                            <CardContent className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={renderHtml(essay.answer)}/>
                         </Card>
                     )}
                      <Button onClick={handleNextQuestion} variant="outline" className="w-full mt-4">
@@ -852,7 +855,25 @@ export default function ChatbotPage() {
 
         case 'createFillInTheBlankQuiz':
             const fib = question as FillInTheBlankQuestion;
-            const questionParts = fib.question.split('___');
+            const questionParts = fib.question ? fib.question.split('___') : [''];
+            
+            const renderedQuestion = questionParts.map((part, index) => (
+                <span key={index}>
+                    <span dangerouslySetInnerHTML={renderHtml(part)} />
+                    {index < questionParts.length - 1 && (
+                        <Input
+                            className="inline-block border-b-2 border-dashed mx-2 p-1 bg-transparent w-48"
+                            value={fillInTheBlankAnswers[currentQuestionIndex] || ''}
+                            disabled={!!feedback}
+                            onChange={(e) => {
+                                const newAnswers = [...fillInTheBlankAnswers];
+                                newAnswers[currentQuestionIndex] = e.target.value;
+                                setFillInTheBlankAnswers(newAnswers);
+                            }}
+                        />
+                    )}
+                </span>
+            ));
             return (
                 <div className="p-6 space-y-4">
                     <Card>
@@ -861,23 +882,7 @@ export default function ChatbotPage() {
                         </CardHeader>
                         <CardContent>
                              <div className="prose dark:prose-invert max-w-none flex flex-wrap items-center">
-                                 {questionParts.map((part, index) => (
-                                     <React.Fragment key={index}>
-                                         <span dangerouslySetInnerHTML={{ __html: renderHtml(part) }} />
-                                         {index < questionParts.length - 1 && (
-                                             <Input
-                                                 className="inline-block border-b-2 border-dashed mx-2 p-1 bg-transparent w-48"
-                                                 value={fillInTheBlankAnswers[currentQuestionIndex] || ''}
-                                                 disabled={!!feedback}
-                                                 onChange={(e) => {
-                                                     const newAnswers = [...fillInTheBlankAnswers];
-                                                     newAnswers[currentQuestionIndex] = e.target.value;
-                                                     setFillInTheBlankAnswers(newAnswers);
-                                                 }}
-                                             />
-                                         )}
-                                     </React.Fragment>
-                                 ))}
+                                 {renderedQuestion}
                              </div>
                         </CardContent>
                     </Card>
@@ -893,7 +898,7 @@ export default function ChatbotPage() {
                                <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                             </div>
                             {!feedback.isCorrect && <p className="mt-2 text-sm">Đáp án đúng: <strong>{fib.correctAnswer}</strong></p>}
-                            <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: renderHtml(feedback.explanation) }} />
+                            <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={renderHtml(feedback.explanation)} />
                             <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                                {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                             </Button>
@@ -911,7 +916,7 @@ export default function ChatbotPage() {
                             <CardTitle>Đúng hay Sai?</CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <p className="mb-4 text-lg" dangerouslySetInnerHTML={{ __html: renderHtml(tf.statement)}}/>
+                            <p className="mb-4 text-lg" dangerouslySetInnerHTML={renderHtml(tf.statement)}/>
                             <div className="flex gap-4">
                                 <Button 
                                     className={`w-full ${feedback && (selectedOption === 'true' ? (tf.isCorrect ? 'bg-green-200 border-green-400' : 'bg-red-200 border-red-400') : (tf.isCorrect ? 'border-green-400' : ''))}`}
@@ -938,7 +943,7 @@ export default function ChatbotPage() {
                                {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
                                <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                             </div>
-                             <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={{__html: renderHtml(feedback.explanation) }} />
+                             <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={renderHtml(feedback.explanation)} />
                             <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                                {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                             </Button>
@@ -1147,7 +1152,7 @@ export default function ChatbotPage() {
           case 'learning_path':
               return renderLearningPathContent();
           case 'initial':
-              return renderInitialView(); // Should not happen if logic is correct
+              return null;
           default:
               return renderChatContent();
       }
