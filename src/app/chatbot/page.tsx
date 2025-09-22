@@ -483,26 +483,23 @@ export default function ChatbotPage() {
         }
         
         if (result.type && result.quiz) {
-            setExercise(result.quiz);
-            setExerciseType(result.type); // Set the returned exercise type
+            setExerciseType(result.type);
 
-            if (result.type === 'createEssayQuiz') {
-                // Ensure single essay questions are also in a 'questions' array
-                setExercise({ questions: [result.quiz as EssayQuestion] });
-                 setCurrentQuestionIndex(0);
-            } else if ('questions' in result.quiz && Array.isArray(result.quiz.questions)) {
-                setCurrentQuestionIndex(0);
+            // Standardize the exercise structure to always be { questions: [...] }
+            if ('questions' in result.quiz && Array.isArray(result.quiz.questions)) {
+                setExercise(result.quiz);
                 if (result.type === 'createFillInTheBlankQuiz') {
                    setFillInTheBlankAnswers(Array((result.quiz.questions as FillInTheBlankQuestion[]).length).fill(''));
                 }
-            } else if (['createMatchingQuiz', 'createSortingQuiz'].includes(result.type)) {
-                 // Handle non-question array types
-                setExercise({ questions: [result.quiz as AnyQuiz] });
-                setCurrentQuestionIndex(0);
+            } else if (['createMatchingQuiz', 'createSortingQuiz', 'createEssayQuiz'].includes(result.type)) {
+                 // The result.quiz from these types might not have a `questions` property.
+                 // We wrap it in a `questions` array for consistency.
+                 setExercise({ questions: [result.quiz as AnyQuiz] });
             } else {
                  throw new Error("Cấu trúc bài tập trả về không hợp lệ.");
             }
             
+            setCurrentQuestionIndex(0);
             setStatus({ type: 'success', message: 'Đã tạo thành công. Hãy bắt đầu!' });
         } else {
             throw new Error("AI không thể tạo bài tập với yêu cầu này.");
@@ -717,7 +714,7 @@ export default function ChatbotPage() {
     }
     
     // Normalize exercise to always have a questions array
-    const questions = 'questions' in exercise ? exercise.questions : [exercise];
+    const questions = ('questions' in exercise && Array.isArray(exercise.questions)) ? exercise.questions : [];
 
     if (currentQuestionIndex === null || questions.length === 0) {
          return (
