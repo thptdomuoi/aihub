@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion, Library } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
@@ -71,6 +71,8 @@ interface ChatMessage {
   role: ChatRole;
   content: string;
   attachment?: FileAttachment;
+  summary?: string;
+  isSummarizing?: boolean;
 }
 
 type ExerciseContent = { questions: AnyQuiz[] } | AnyQuiz | null;
@@ -367,6 +369,52 @@ export default function ChatbotPage() {
       setIsLoading(false);
     }
   };
+
+  const handleSummarize = async (messageId: string) => {
+    const messageIndex = chatHistory.findIndex(m => m.id === messageId);
+    if (messageIndex === -1 || chatHistory[messageIndex].isSummarizing) return;
+
+    const messageToSummarize = chatHistory[messageIndex];
+    
+    // Set loading state
+    setChatHistory(prev => {
+        const newHistory = [...prev];
+        newHistory[messageIndex] = { ...newHistory[messageIndex], isSummarizing: true };
+        return newHistory;
+    });
+
+    try {
+        if (!modelRef.current) throw new Error("Mô hình AI chưa được khởi tạo.");
+        
+        const plainTextContent = messageToSummarize.content.replace(/<[^>]*>?/gm, '');
+        const summaryPrompt = `Tóm tắt nội dung sau đây thành những ý chính, ngắn gọn, dễ hiểu cho học sinh: "${plainTextContent}"`;
+        
+        const result = await modelRef.current.generateContent(summaryPrompt);
+        const summaryText = result.response.text();
+        const summaryHtml = processKatex(markedRef.current ? String(markedRef.current.parse(summaryText)) : summaryText);
+
+        // Update state with summary
+        setChatHistory(prev => {
+            const newHistory = [...prev];
+            newHistory[messageIndex] = { ...newHistory[messageIndex], summary: summaryHtml, isSummarizing: false };
+            return newHistory;
+        });
+
+    } catch (error: any) {
+        console.error("Lỗi khi tóm tắt:", error);
+        toast({
+            variant: "destructive",
+            title: "Lỗi tóm tắt",
+            description: error.message,
+        });
+        // Reset loading state on error
+        setChatHistory(prev => {
+            const newHistory = [...prev];
+            newHistory[messageIndex] = { ...newHistory[messageIndex], isSummarizing: false };
+            return newHistory;
+        });
+    }
+  };
   
   
   const handleOpenExerciseOptions = () => {
@@ -568,7 +616,7 @@ export default function ChatbotPage() {
         }
 
         let finalHtml = markedRef.current ? String(markedRef.current.parse(responseText)) : responseText;
-        finalHtml = processKatex(finalHtml);
+        finalHtml = processKatex(String(finalHtml));
         setLessonContents(prev => ({ ...prev, [step]: { isLoading: false, content: finalHtml } }));
 
     } catch (error: any) {
@@ -924,25 +972,51 @@ export default function ChatbotPage() {
     return (
       <div className="space-y-4 p-6">
         {chatHistory.map((msg, index) => (
-          <div key={msg.id} id={msg.id} className={`flex items-start gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
-            {msg.role === 'model' && <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />}
-            <div
-              className={`prose dark:prose-invert max-w-none prose-p:my-2 prose-headings:my-3 ${
-                msg.role === 'user' ? 'max-w-xl bg-primary text-primary-foreground p-3 rounded-lg' : 'w-full'
-              }`}
-            >
-              {msg.attachment?.mimeType.startsWith("image/") && (
-                <Image
-                  src={msg.attachment.dataUrl}
-                  alt="Attachment"
-                  width={300}
-                  height={300}
-                  className="rounded-md mb-2"
-                />
-              )}
-              <div dangerouslySetInnerHTML={{ __html: msg.content }} />
+          <div key={msg.id} id={msg.id}>
+            <div className={`flex items-start gap-3 ${msg.role === 'user' ? 'justify-end' : ''}`}>
+              {msg.role === 'model' && <Bot className="h-6 w-6 text-primary flex-shrink-0 mt-1" />}
+              <div
+                className={`prose dark:prose-invert max-w-none prose-p:my-2 prose-headings:my-3 ${
+                  msg.role === 'user' ? 'max-w-xl bg-primary text-primary-foreground p-3 rounded-lg' : 'w-full'
+                }`}
+              >
+                {msg.attachment?.mimeType.startsWith("image/") && (
+                  <Image
+                    src={msg.attachment.dataUrl}
+                    alt="Attachment"
+                    width={300}
+                    height={300}
+                    className="rounded-md mb-2"
+                  />
+                )}
+                <div dangerouslySetInnerHTML={{ __html: msg.content }} />
+              </div>
+              {msg.role === 'user' && <User className="h-6 w-6 text-muted-foreground flex-shrink-0 mt-1" />}
             </div>
-            {msg.role === 'user' && <User className="h-6 w-6 text-muted-foreground flex-shrink-0 mt-1" />}
+            {msg.role === 'model' && msg.content && !msg.content.startsWith('<p class="text-red-500">') && (
+              <div className="flex justify-start mt-2 ml-9">
+                  {!msg.summary && (
+                      <Button 
+                          variant="ghost" 
+                          size="sm" 
+                          onClick={() => handleSummarize(msg.id)}
+                          disabled={msg.isSummarizing}
+                      >
+                          <Library className="mr-2 h-4 w-4"/>
+                          {msg.isSummarizing ? 'Đang tóm tắt...' : 'Tóm tắt'}
+                      </Button>
+                  )}
+              </div>
+            )}
+            {msg.summary && (
+                <div className="ml-9 mt-2">
+                    <Alert>
+                        <Library className="h-4 w-4" />
+                        <AlertTitle>Tóm tắt</AlertTitle>
+                        <AlertDescription className="prose dark:prose-invert max-w-none" dangerouslySetInnerHTML={{ __html: msg.summary }} />
+                    </Alert>
+                </div>
+            )}
           </div>
         ))}
         {isLoading && currentView === 'chat' && chatHistory.length > 0 && chatHistory[chatHistory.length - 1]?.role === 'model' && chatHistory[chatHistory.length-1]?.content === '' && (
