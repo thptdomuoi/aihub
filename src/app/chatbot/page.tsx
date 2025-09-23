@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion, Library, FileMusic, Video, Lightbulb } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, User, Bot, Send, Route, BookOpen, FilePlus2, Paperclip, X, File as FileIcon, Sparkles, ShieldQuestion, Library, FileMusic, Video, Lightbulb, RotateCcw } from 'lucide-react';
 import { BackButton } from '@/components/back-button';
 import { Marked, type MarkedOptions } from 'marked';
 import katex from 'katex';
@@ -143,11 +143,12 @@ export default function ChatbotPage() {
   const [exerciseType, setExerciseType] = useState<string | null>(null);
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState<number | null>(null);
   const [score, setScore] = useState(0);
-  const [feedback, setFeedback] = useState<({ isCorrect: boolean; explanation: string }) | null>(null);
+  const [feedback, setFeedback] = useState<({ isCorrect: boolean; explanation?: string; details?: any }) | null>(null);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [isAnswerVisible, setIsAnswerVisible] = useState(false);
   const [fillInTheBlankAnswers, setFillInTheBlankAnswers] = useState<string[]>([]);
-
+  const [matchingAnswers, setMatchingAnswers] = useState<string[]>([]);
+  const [sortingAnswers, setSortingAnswers] = useState<string[]>([]);
 
   // Learning Path State
   const [learningPath, setLearningPath] = useState<LearningPath | null>(null);
@@ -217,7 +218,7 @@ export default function ChatbotPage() {
         appRef.current = initializeApp(firebaseConfig);
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, { model: 'gemini-2.5-flash' });
+      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash' });
       modelRef.current = model;
       
       setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy bắt đầu cuộc trò chuyện hoặc tạo bài tập!' });
@@ -276,6 +277,8 @@ export default function ChatbotPage() {
     setSelectedOption(null);
     setIsAnswerVisible(false);
     setFillInTheBlankAnswers([]);
+    setMatchingAnswers([]);
+    setSortingAnswers([]);
   };
   
   const clearLearningPathState = () => {
@@ -383,6 +386,8 @@ export default function ChatbotPage() {
                       const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
                       const match = responseText.match(jsonRegex);
                       let parsableText = responseText;
+                      
+                      // If there is a json block, use its content.
                       if (match && match[1]) {
                         parsableText = match[1];
                       }
@@ -546,16 +551,12 @@ export default function ChatbotPage() {
     clearExerciseState();
     clearLearningPathState();
     
-    let finalTopic = exerciseTopic.trim();
+    const finalTopic = exerciseTopic.trim();
     if (!finalTopic) {
-        if (chatHistory.length > 0) {
-            finalTopic = "nội dung cuộc trò chuyện gần đây";
-        } else {
-            setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
-            setCurrentView('chat');
-            setIsLoading(false);
-            return;
-        }
+      setStatus({ type: 'error', message: 'Vui lòng nhập chủ đề để tạo bài tập.' });
+      setCurrentView('chat');
+      setIsLoading(false);
+      return;
     }
 
     setExercise(null);
@@ -563,7 +564,7 @@ export default function ChatbotPage() {
 
     try {
         const chatHistoryText = chatHistory.length > 0
-            ? `Conversation History: --- ${chatHistory.map(m => m.content.replace(/<[^>]*>?/gm, '')).join('; ')} ---`
+            ? chatHistory.map(m => `${m.role}: ${m.content.replace(/<[^>]*>?/gm, '')}`).join('\n')
             : "";
 
         const result = await createExerciseAction({
@@ -582,16 +583,18 @@ export default function ChatbotPage() {
             setExerciseType(result.type);
             const quizContent = result.quiz as any;
 
-            if (quizContent.questions && Array.isArray(quizContent.questions)) {
-                setExercise(quizContent);
-                if (result.type === 'createFillInTheBlankQuiz') {
-                   setFillInTheBlankAnswers(Array((quizContent.questions as FillInTheBlankQuestion[]).length).fill(''));
-                }
-            } else if (['createMatchingQuiz', 'createSortingQuiz'].includes(result.type)) {
-                 // For single-question types that aren't arrays, normalize them.
-                 setExercise({ questions: [quizContent] });
-            } else {
-                 throw new Error("Cấu trúc bài tập trả về không hợp lệ.");
+            // Normalize single-question types into an array
+            const questionsArray = Array.isArray(quizContent.questions) ? quizContent.questions : [quizContent];
+
+            setExercise({ questions: questionsArray });
+
+            // Initialize answer states based on type
+            if (result.type === 'createFillInTheBlankQuiz') {
+               setFillInTheBlankAnswers(Array(questionsArray.length).fill(''));
+            } else if (result.type === 'createMatchingQuiz') {
+               setMatchingAnswers(Array((questionsArray[0] as MatchingQuestion).columnA.length).fill(''));
+            } else if (result.type === 'createSortingQuiz') {
+               setSortingAnswers([]); // Initialize as empty array
             }
             
             setCurrentQuestionIndex(0);
@@ -757,6 +760,42 @@ export default function ChatbotPage() {
         }
     }
   };
+  
+  const handleMatchingCheck = () => {
+    if (exercise?.questions && currentQuestionIndex !== null) {
+        const question = exercise.questions[currentQuestionIndex] as MatchingQuestion;
+        let correctCount = 0;
+        const feedbackDetails: { itemA: string, userB: string, correctB: string, isCorrect: boolean }[] = [];
+
+        question.columnA.forEach((itemA, index) => {
+            const userB = matchingAnswers[index];
+            const correctB = question.columnB[index];
+            const isCorrect = userB === correctB;
+            if (isCorrect) {
+                correctCount++;
+            }
+            feedbackDetails.push({ itemA, userB, correctB, isCorrect });
+        });
+        
+        const allCorrect = correctCount === question.columnA.length;
+        setFeedback({ isCorrect: allCorrect, details: feedbackDetails });
+        if (allCorrect) {
+            setScore(prev => prev + 1);
+        }
+    }
+  };
+
+  const handleSortingCheck = () => {
+    if (exercise?.questions && currentQuestionIndex !== null) {
+        const question = exercise.questions[currentQuestionIndex] as SortingQuestion;
+        const isCorrect = JSON.stringify(sortingAnswers) === JSON.stringify(question.items);
+        setFeedback({ isCorrect });
+        if (isCorrect) {
+            setScore(prev => prev + 1);
+        }
+    }
+  };
+
 
   const handleNextQuestion = () => {
     if (exercise?.questions && currentQuestionIndex !== null && currentQuestionIndex < exercise.questions.length - 1) {
@@ -765,12 +804,19 @@ export default function ChatbotPage() {
       setFeedback(null);
       setSelectedOption(null);
       setIsAnswerVisible(false);
-      // Reset specific answer states
-      if (fillInTheBlankAnswers[nextIndex] === undefined) {
-         const newAnswers = [...fillInTheBlankAnswers];
-         newAnswers[nextIndex] = '';
-         setFillInTheBlankAnswers(newAnswers);
+      
+      const nextQuestion = exercise.questions[nextIndex];
+      const nextQuestionType = exerciseType;
+
+      // Reset specific answer states for the upcoming question
+      if (nextQuestionType === 'createFillInTheBlankQuiz' && fillInTheBlankAnswers[nextIndex] === undefined) {
+         setFillInTheBlankAnswers(prev => { const newArr = [...prev]; newArr[nextIndex] = ''; return newArr; });
+      } else if (nextQuestionType === 'createMatchingQuiz' && matchingAnswers.length === 0) {
+         setMatchingAnswers(Array((nextQuestion as MatchingQuestion).columnA.length).fill(''));
+      } else if (nextQuestionType === 'createSortingQuiz') {
+         setSortingAnswers([]);
       }
+
     } else if (exercise?.questions) {
       // Finished last question
       setCurrentQuestionIndex(exercise.questions.length);
@@ -821,7 +867,7 @@ export default function ChatbotPage() {
 
     if (currentQuestionIndex >= questions.length) {
         const totalQuestions = questions.filter(q => q.hasOwnProperty('question') || q.hasOwnProperty('statement') || q.hasOwnProperty('title')).length;
-        const scoreableQuestions = questions.filter(q => q.hasOwnProperty('answer') || q.hasOwnProperty('isCorrect') || q.hasOwnProperty('correctAnswer')).length;
+        const scoreableQuestions = questions.filter(q => q.hasOwnProperty('answer') || q.hasOwnProperty('isCorrect') || q.hasOwnProperty('correctAnswer') || q.hasOwnProperty('columnA')).length;
         
         return (
             <div className="text-center space-y-4 p-6">
@@ -870,7 +916,7 @@ export default function ChatbotPage() {
                            {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
                            <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                         </div>
-                        <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={renderHtml(feedback.explanation)} />
+                        <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={renderHtml(feedback.explanation || '')} />
                         <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                            {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                         </Button>
@@ -955,7 +1001,7 @@ export default function ChatbotPage() {
                                <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                             </div>
                             {!feedback.isCorrect && <p className="mt-2 text-sm">Đáp án đúng: <strong>{fib.correctAnswer}</strong></p>}
-                            <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={renderHtml(feedback.explanation)} />
+                            <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={renderHtml(feedback.explanation || '')} />
                             <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                                {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                             </Button>
@@ -1000,7 +1046,7 @@ export default function ChatbotPage() {
                                {feedback.isCorrect ? <CheckCircle className="h-5 w-5" /> : <XCircle className="h-5 w-5" />}
                                <p className="font-bold">{feedback.isCorrect ? "Chính xác!" : "Chưa đúng."}</p>
                             </div>
-                             <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={renderHtml(feedback.explanation)} />
+                             <div className="mt-2 text-sm prose prose-sm max-w-none" dangerouslySetInnerHTML={renderHtml(feedback.explanation || '')} />
                             <Button className="mt-4 w-full" onClick={handleNextQuestion}>
                                {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
                             </Button>
@@ -1011,23 +1057,64 @@ export default function ChatbotPage() {
             
         case 'createMatchingQuiz':
             const match = question as MatchingQuestion;
+            const shuffledB = useMemo(() => [...match.columnB].sort(() => Math.random() - 0.5), [match.columnB]);
+
             return (
                  <div className="p-6">
                     <Card>
                         <CardHeader><CardTitle>{match.title}</CardTitle></CardHeader>
-                        <CardContent>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <h4 className="font-bold mb-2">Cột A</h4>
-                                    <ul className="list-disc pl-5 space-y-2">{match.columnA.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                        <CardContent className="space-y-4">
+                            {match.columnA.map((itemA, index) => {
+                                const feedbackDetail = feedback?.details?.find((d: any) => d.itemA === itemA);
+                                let borderColor = 'border-input';
+                                if (feedbackDetail) {
+                                    borderColor = feedbackDetail.isCorrect ? 'border-green-500' : 'border-red-500';
+                                }
+                                
+                                return (
+                                    <div key={index} className="grid grid-cols-3 items-center gap-4">
+                                        <div className="col-span-1 font-medium">{itemA}</div>
+                                        <div className="col-span-2">
+                                            <Select
+                                                value={matchingAnswers[index]}
+                                                onValueChange={(value) => {
+                                                    const newAnswers = [...matchingAnswers];
+                                                    newAnswers[index] = value;
+                                                    setMatchingAnswers(newAnswers);
+                                                }}
+                                                disabled={!!feedback}
+                                            >
+                                                <SelectTrigger className={borderColor}>
+                                                    <SelectValue placeholder="Chọn đáp án..." />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {shuffledB.map((itemB, bIndex) => (
+                                                        <SelectItem key={bIndex} value={itemB}>{itemB}</SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                            {feedbackDetail && !feedbackDetail.isCorrect && (
+                                                <p className="text-xs text-green-600 mt-1">Đáp án đúng: {feedbackDetail.correctB}</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                           
+                            {!feedback && <Button onClick={handleMatchingCheck} className="w-full mt-4">Kiểm tra</Button>}
+                            {feedback && (
+                                <div className="mt-4">
+                                  <Alert variant={feedback.isCorrect ? 'default' : 'destructive'} className={feedback.isCorrect ? 'bg-green-100' : 'bg-red-100'}>
+                                      <AlertTitle>{feedback.isCorrect ? 'Xuất sắc! Bạn đã nối đúng tất cả.' : 'Hãy thử lại!'}</AlertTitle>
+                                      <AlertDescription>
+                                          {feedback.isCorrect ? 'Tất cả các cặp đều chính xác.' : 'Một vài lựa chọn của bạn chưa đúng. Hãy xem lại các mục được đánh dấu màu đỏ.'}
+                                      </AlertDescription>
+                                  </Alert>
+                                  <Button onClick={handleNextQuestion} className="w-full mt-4">
+                                      {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
+                                  </Button>
                                 </div>
-                                <div>
-                                    <h4 className="font-bold mb-2">Cột B</h4>
-                                    <ul className="list-disc pl-5 space-y-2">{match.columnB.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                                </div>
-                            </div>
-                            <p className="text-sm text-muted-foreground mt-4">Giao diện kéo thả sẽ được cập nhật sau.</p>
-                            <Button onClick={handleNextQuestion} className="w-full mt-4">Tiếp tục</Button>
+                            )}
                         </CardContent>
                     </Card>
                  </div>
@@ -1035,19 +1122,74 @@ export default function ChatbotPage() {
             
         case 'createSortingQuiz':
             const sort = question as SortingQuestion;
+            const shuffledItems = useMemo(() => [...sort.items].sort(() => Math.random() - 0.5), [sort.items]);
+            const availableItems = shuffledItems.filter(item => !sortingAnswers.includes(item));
+
             return (
                  <div className="p-6">
                     <Card>
                         <CardHeader><CardTitle>{sort.title}</CardTitle></CardHeader>
                         <CardContent>
-                            <h4 className="font-bold mb-2">Sắp xếp các mục sau:</h4>
-                            <ul className="list-disc pl-5 space-y-2">{sort.items.map((item, i) => <li key={i}>{item}</li>)}</ul>
-                             <p className="text-sm text-muted-foreground mt-4">Giao diện kéo thả sẽ được cập nhật sau.</p>
-                            <Button onClick={handleNextQuestion} className="w-full mt-4">Tiếp tục</Button>
+                            <div className="space-y-4">
+                                <div>
+                                    <h4 className="font-semibold mb-2">Câu trả lời của bạn:</h4>
+                                    <div className="p-4 border-2 border-dashed rounded-lg min-h-[100px] space-y-2">
+                                        {sortingAnswers.map((item, index) => (
+                                            <div key={index} className={`flex items-center justify-between p-2 rounded-md ${feedback ? (item === sort.items[index] ? 'bg-green-100' : 'bg-red-100') : 'bg-muted'}`}>
+                                                <span>{index + 1}. {item}</span>
+                                            </div>
+                                        ))}
+                                        {!feedback && sortingAnswers.length > 0 && (
+                                            <Button variant="ghost" size="sm" onClick={() => setSortingAnswers([])} className="w-full mt-2">
+                                                <RotateCcw className="mr-2 h-4 w-4" /> Làm lại
+                                            </Button>
+                                        )}
+                                    </div>
+                                </div>
+                                {!feedback && (
+                                    <div>
+                                        <h4 className="font-semibold mb-2">Chọn các mục theo đúng thứ tự:</h4>
+                                        <div className="flex flex-wrap gap-2">
+                                            {availableItems.map((item, index) => (
+                                                <Button key={index} variant="outline" onClick={() => setSortingAnswers(prev => [...prev, item])}>
+                                                    {item}
+                                                </Button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                           
+                            {!feedback && <Button onClick={handleSortingCheck} disabled={sortingAnswers.length !== sort.items.length} className="w-full mt-4">Kiểm tra</Button>}
+                            
+                            {feedback && (
+                                <div className="mt-4">
+                                  <Alert variant={feedback.isCorrect ? 'default' : 'destructive'} className={feedback.isCorrect ? 'bg-green-100' : 'bg-red-100'}>
+                                      <AlertTitle>{feedback.isCorrect ? 'Chính xác!' : 'Chưa đúng.'}</AlertTitle>
+                                      <AlertDescription>
+                                          {feedback.isCorrect ? 'Bạn đã sắp xếp hoàn toàn đúng.' : 'Thứ tự của bạn chưa chính xác. Đáp án đúng được hiển thị bên dưới.'}
+                                      </AlertDescription>
+                                  </Alert>
+                                  {!feedback.isCorrect && (
+                                      <Card className="mt-4">
+                                          <CardHeader><CardTitle className="text-base">Thứ tự đúng</CardTitle></CardHeader>
+                                          <CardContent>
+                                              <ol className="list-decimal list-inside space-y-1">
+                                                  {sort.items.map((item, index) => <li key={index}>{item}</li>)}
+                                              </ol>
+                                          </CardContent>
+                                      </Card>
+                                  )}
+                                  <Button onClick={handleNextQuestion} className="w-full mt-4">
+                                      {currentQuestionIndex === questions.length - 1 ? "Xem kết quả" : "Câu tiếp theo"}
+                                  </Button>
+                                </div>
+                            )}
                         </CardContent>
                     </Card>
                  </div>
             );
+
       default:
         return (
             <div className="p-6 text-red-500">
@@ -1597,3 +1739,5 @@ export default function ChatbotPage() {
     </div>
   );
 }
+
+    
