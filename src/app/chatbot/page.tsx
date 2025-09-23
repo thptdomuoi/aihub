@@ -149,6 +149,8 @@ export default function ChatbotPage() {
   const [fillInTheBlankAnswers, setFillInTheBlankAnswers] = useState<string[]>([]);
   const [matchingAnswers, setMatchingAnswers] = useState<string[]>([]);
   const [sortingAnswers, setSortingAnswers] = useState<string[]>([]);
+  const [shuffledOptions, setShuffledOptions] = useState<string[]>([]);
+
 
   // Learning Path State
   const [learningPath, setLearningPath] = useState<LearningPath | null>(null);
@@ -279,6 +281,7 @@ export default function ChatbotPage() {
     setFillInTheBlankAnswers([]);
     setMatchingAnswers([]);
     setSortingAnswers([]);
+    setShuffledOptions([]);
   };
   
   const clearLearningPathState = () => {
@@ -588,13 +591,21 @@ export default function ChatbotPage() {
 
             setExercise({ questions: questionsArray });
 
-            // Initialize answer states based on type
+            // Initialize answer states based on type for the first question
             if (result.type === 'createFillInTheBlankQuiz') {
                setFillInTheBlankAnswers(Array(questionsArray.length).fill(''));
             } else if (result.type === 'createMatchingQuiz') {
-               setMatchingAnswers(Array((questionsArray[0] as MatchingQuestion).columnA.length).fill(''));
+                const firstQuestion = questionsArray[0] as MatchingQuestion;
+                if (firstQuestion && firstQuestion.columnA) {
+                    setMatchingAnswers(Array(firstQuestion.columnA.length).fill(''));
+                    setShuffledOptions([...firstQuestion.columnB].sort(() => Math.random() - 0.5));
+                }
             } else if (result.type === 'createSortingQuiz') {
-               setSortingAnswers([]); // Initialize as empty array
+                const firstQuestion = questionsArray[0] as SortingQuestion;
+                if (firstQuestion && firstQuestion.items) {
+                    setSortingAnswers([]);
+                    setShuffledOptions([...firstQuestion.items].sort(() => Math.random() - 0.5));
+                }
             }
             
             setCurrentQuestionIndex(0);
@@ -809,12 +820,14 @@ export default function ChatbotPage() {
       const nextQuestionType = exerciseType;
 
       // Reset specific answer states for the upcoming question
-      if (nextQuestionType === 'createFillInTheBlankQuiz' && fillInTheBlankAnswers[nextIndex] === undefined) {
-         setFillInTheBlankAnswers(prev => { const newArr = [...prev]; newArr[nextIndex] = ''; return newArr; });
-      } else if (nextQuestionType === 'createMatchingQuiz' && matchingAnswers.length === 0) {
-         setMatchingAnswers(Array((nextQuestion as MatchingQuestion).columnA.length).fill(''));
+      if (nextQuestionType === 'createMatchingQuiz') {
+         const question = nextQuestion as MatchingQuestion;
+         setMatchingAnswers(Array(question.columnA.length).fill(''));
+         setShuffledOptions([...question.columnB].sort(() => Math.random() - 0.5));
       } else if (nextQuestionType === 'createSortingQuiz') {
+         const question = nextQuestion as SortingQuestion;
          setSortingAnswers([]);
+         setShuffledOptions([...question.items].sort(() => Math.random() - 0.5));
       }
 
     } else if (exercise?.questions) {
@@ -1057,8 +1070,6 @@ export default function ChatbotPage() {
             
         case 'createMatchingQuiz':
             const match = question as MatchingQuestion;
-            const shuffledB = useMemo(() => [...match.columnB].sort(() => Math.random() - 0.5), [match.columnB]);
-
             return (
                  <div className="p-6">
                     <Card>
@@ -1076,7 +1087,7 @@ export default function ChatbotPage() {
                                         <div className="col-span-1 font-medium">{itemA}</div>
                                         <div className="col-span-2">
                                             <Select
-                                                value={matchingAnswers[index]}
+                                                value={matchingAnswers[index] || ''}
                                                 onValueChange={(value) => {
                                                     const newAnswers = [...matchingAnswers];
                                                     newAnswers[index] = value;
@@ -1088,7 +1099,7 @@ export default function ChatbotPage() {
                                                     <SelectValue placeholder="Chọn đáp án..." />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    {shuffledB.map((itemB, bIndex) => (
+                                                    {shuffledOptions.map((itemB, bIndex) => (
                                                         <SelectItem key={bIndex} value={itemB}>{itemB}</SelectItem>
                                                     ))}
                                                 </SelectContent>
@@ -1122,8 +1133,7 @@ export default function ChatbotPage() {
             
         case 'createSortingQuiz':
             const sort = question as SortingQuestion;
-            const shuffledItems = useMemo(() => [...sort.items].sort(() => Math.random() - 0.5), [sort.items]);
-            const availableItems = shuffledItems.filter(item => !sortingAnswers.includes(item));
+            const availableItems = shuffledOptions.filter(item => !sortingAnswers.includes(item));
 
             return (
                  <div className="p-6">
@@ -1739,5 +1749,3 @@ export default function ChatbotPage() {
     </div>
   );
 }
-
-    
