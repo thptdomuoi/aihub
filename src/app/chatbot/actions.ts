@@ -21,7 +21,7 @@ if (!getApps().length) {
 
 const ai = getAI(app, { backend: new GoogleAIBackend() });
 const generativeModel = getGenerativeModel(ai, { 
-    model: 'gemini-2.5-flash',
+    model: 'gemini-1.5-flash',
 });
 
 // Type definitions
@@ -266,10 +266,21 @@ export async function createExercise(options: CreateExerciseOptions) {
         
         const quizData = call.args;
 
-        // The AI might return a single object for single-question requests.
-        // We need to ensure the response is always in the { questions: [...] } format.
-        if (quizData && !quizData.questions) {
-            if (call.name === 'createMatchingQuiz' || call.name === 'createSortingQuiz') {
+        if (!quizData) {
+            return { error: "Không nhận được dữ liệu bài tập từ AI." };
+        }
+
+        // Standardize the response to always be in the { questions: [...] } format.
+        // Handles cases where AI returns a single object for numQuestions=1, or an array for numQuestions>1.
+        if (call.name === 'createMatchingQuiz' || call.name === 'createSortingQuiz') {
+             if (Array.isArray(quizData)) {
+                // AI returned an array of questions directly.
+                return { type: call.name, quiz: { questions: quizData } };
+            } else if (quizData.questions && Array.isArray(quizData.questions)) {
+                // AI returned the standard { questions: [...] } object.
+                return { type: call.name, quiz: quizData };
+            } else {
+                 // AI returned a single question object.
                 return { type: call.name, quiz: { questions: [quizData] } };
             }
         }
