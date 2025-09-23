@@ -21,7 +21,7 @@ if (!getApps().length) {
 
 const ai = getAI(app, { backend: new GoogleAIBackend() });
 const generativeModel = getGenerativeModel(ai, { 
-    model: 'gemini-2.5-flash',
+    model: 'gemini-1.5-flash',
 });
 
 // Type definitions
@@ -178,28 +178,48 @@ const createTrueFalseQuiz: FunctionDeclaration = {
 
 const createMatchingQuiz: FunctionDeclaration = {
     name: 'createMatchingQuiz',
-    description: 'Tạo một bài tập nối cột.',
+    description: 'Tạo một hoặc nhiều bài tập nối cột.',
     parameters: {
         type: 'OBJECT',
         properties: {
-            title: { type: 'STRING', description: 'Tiêu đề của bài tập nối cột.' },
-            columnA: { type: 'ARRAY', description: 'Mảng các mục ở cột A.', items: { type: 'STRING' } },
-            columnB: { type: 'ARRAY', description: 'Mảng các mục ở cột B, theo đúng thứ tự tương ứng với cột A.', items: { type: 'STRING' } }
+             questions: {
+                type: 'ARRAY',
+                description: 'Một mảng các bài tập nối cột.',
+                items: {
+                     type: 'OBJECT',
+                    properties: {
+                        title: { type: 'STRING', description: 'Tiêu đề của bài tập nối cột.' },
+                        columnA: { type: 'ARRAY', description: 'Mảng chứa từ 4 đến 6 mục ở cột A.', items: { type: 'STRING' } },
+                        columnB: { type: 'ARRAY', description: 'Mảng chứa từ 4 đến 6 mục ở cột B, theo đúng thứ tự tương ứng với cột A.', items: { type: 'STRING' } }
+                    },
+                    required: ['title', 'columnA', 'columnB']
+                }
+            }
         },
-        required: ['title', 'columnA', 'columnB']
+        required: ['questions']
     }
 };
 
 const createSortingQuiz: FunctionDeclaration = {
     name: 'createSortingQuiz',
-    description: 'Tạo một bài tập sắp xếp.',
+    description: 'Tạo một hoặc nhiều bài tập sắp xếp.',
     parameters: {
         type: 'OBJECT',
         properties: {
-            title: { type: 'STRING', description: 'Tiêu đề của bài tập sắp xếp.' },
-            items: { type: 'ARRAY', description: 'Một mảng các mục đã được sắp xếp theo đúng thứ tự.', items: { type: 'STRING' } }
+             questions: {
+                type: 'ARRAY',
+                description: 'Một mảng các bài tập sắp xếp.',
+                items: {
+                     type: 'OBJECT',
+                    properties: {
+                        title: { type: 'STRING', description: 'Tiêu đề của bài tập sắp xếp.' },
+                        items: { type: 'ARRAY', description: 'Một mảng chứa từ 4 đến 6 mục đã được sắp xếp theo đúng thứ tự.', items: { type: 'STRING' } }
+                    },
+                    required: ['title', 'items']
+                }
+            }
         },
-        required: ['title', 'items']
+        required: ['questions']
     }
 };
 
@@ -208,14 +228,15 @@ export async function createExercise(options: CreateExerciseOptions) {
     const { topic, type, difficulty, numQuestions, chatHistory } = options;
 
     const promptParts = [
-      `Bạn là một AI chuyên tạo ra các bài tập giáo dục. Dựa trên các thông tin sau, hãy gọi công cụ phù hợp để tạo bài tập.`,
-      `Chủ đề chính là: "${topic}".`,
+      `Bạn là một AI chuyên tạo ra các bài tập giáo dục. Nhiệm vụ của bạn là gọi một trong các công cụ có sẵn để tạo bài tập dựa trên các thông tin sau. Không được trả lời bằng văn bản thông thường.`,
       `Tạo một bài tập loại '${type}' gồm ${numQuestions} câu hỏi.`,
       `Độ khó của bài tập là: "${difficulty}".`
     ];
 
     if (chatHistory) {
         promptParts.push(`Hãy xem xét lịch sử trò chuyện này để có thêm ngữ cảnh: ${chatHistory}`);
+    } else {
+        promptParts.push(`Chủ đề chính là: "${topic}".`);
     }
 
     const fullPrompt = promptParts.join(' ');
@@ -243,8 +264,17 @@ export async function createExercise(options: CreateExerciseOptions) {
             return { error: `AI đã trả về văn bản thay vì tạo bài tập: "${textResponse.substring(0, 100)}..."` };
         }
         
-        // Return both the type and the arguments from the function call
-        return { type: call.name, quiz: call.args };
+        const quizData = call.args;
+
+        // The AI might return a single object for single-question requests.
+        // We need to ensure the response is always in the { questions: [...] } format.
+        if (quizData && !quizData.questions) {
+            if (call.name === 'createMatchingQuiz' || call.name === 'createSortingQuiz') {
+                return { type: call.name, quiz: { questions: [quizData] } };
+            }
+        }
+        
+        return { type: call.name, quiz: quizData };
 
     } catch (e: any) {
         console.error("Error in createExercise server action:", e);
