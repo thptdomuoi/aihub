@@ -21,7 +21,7 @@ if (!getApps().length) {
 
 const ai = getAI(app, { backend: new GoogleAIBackend() });
 const generativeModel = getGenerativeModel(ai, { 
-    model: 'gemini-1.5-flash',
+    model: 'gemini-2.0-flash-lite',
 });
 
 // Type definitions
