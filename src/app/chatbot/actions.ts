@@ -207,13 +207,19 @@ const createSortingQuiz: FunctionDeclaration = {
 export async function createExercise(options: CreateExerciseOptions) {
     const { topic, type, difficulty, numQuestions, chatHistory } = options;
 
-    const basePrompt = `Bạn là một AI chuyên tạo ra các bài tập giáo dục. Dựa trên các thông tin sau, hãy gọi công cụ phù hợp để tạo bài tập.`;
-    const topicPrompt = `Chủ đề chính là: "${topic}".`;
-    const contextPrompt = chatHistory ? `Hãy xem xét lịch sử trò chuyện này để có thêm ngữ cảnh: ${chatHistory}` : '';
-    const typePrompt = `Tạo một bài tập loại '${type}' gồm ${numQuestions} câu hỏi.`;
-    const difficultyPrompt = `Độ khó của bài tập là: "${difficulty}".`;
+    const promptParts = [
+      `Bạn là một AI chuyên tạo ra các bài tập giáo dục. Dựa trên các thông tin sau, hãy gọi công cụ phù hợp để tạo bài tập.`,
+      `Chủ đề chính là: "${topic}".`,
+      `Tạo một bài tập loại '${type}' gồm ${numQuestions} câu hỏi.`,
+      `Độ khó của bài tập là: "${difficulty}".`
+    ];
 
-    const fullPrompt = [basePrompt, topicPrompt, contextPrompt, typePrompt, difficultyPrompt].join(' ');
+    if (chatHistory) {
+        promptParts.push(`Hãy xem xét lịch sử trò chuyện này để có thêm ngữ cảnh: ${chatHistory}`);
+    }
+
+    const fullPrompt = promptParts.join(' ');
+
 
     try {
         const result = await generativeModel.generateContent({

@@ -859,7 +859,7 @@ export default function ChatbotPage() {
                                 onClick={() => handleMultipleChoiceAnswer(option)}
                                 disabled={!!feedback}
                             >
-                                {option}
+                                <div dangerouslySetInnerHTML={renderHtml(option)} />
                             </Button>
                         )
                     })}
@@ -1597,7 +1597,3 @@ export default function ChatbotPage() {
     </div>
   );
 }
-
-    
-
-    
