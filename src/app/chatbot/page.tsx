@@ -217,7 +217,7 @@ export default function ChatbotPage() {
         appRef.current = initializeApp(firebaseConfig);
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, { model: 'gemini-2.0-flash-lite' });
+      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash' });
       modelRef.current = model;
       
       setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy bắt đầu cuộc trò chuyện hoặc tạo bài tập!' });
@@ -382,7 +382,10 @@ export default function ChatbotPage() {
                       // Attempt to parse the JSON response
                       const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
                       const match = responseText.match(jsonRegex);
-                      const parsableText = match ? match[1] : responseText;
+                      let parsableText = responseText;
+                      if (match && match[1]) {
+                        parsableText = match[1];
+                      }
                       
                       const parsedResponse = JSON.parse(parsableText);
                       
@@ -1594,5 +1597,7 @@ export default function ChatbotPage() {
     </div>
   );
 }
+
+    
 
     
