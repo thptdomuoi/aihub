@@ -220,7 +220,7 @@ export default function ChatbotPage() {
         appRef.current = initializeApp(firebaseConfig);
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, { model: 'gemini-2.5-flash' });
+      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash' });
       modelRef.current = model;
       
       setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy bắt đầu cuộc trò chuyện hoặc tạo bài tập!' });
@@ -385,7 +385,7 @@ export default function ChatbotPage() {
               const lastMessageIndex = newHistory.findIndex(m => m.id === modelMessageId);
               if (lastMessageIndex !== -1) {
                   try {
-                      // Attempt to parse the JSON response
+                       // Attempt to parse the JSON response
                       const jsonRegex = /```json\s*([\s\S]*?)\s*```/;
                       const match = responseText.match(jsonRegex);
                       let parsableText = responseText;
@@ -393,6 +393,9 @@ export default function ChatbotPage() {
                       // If there is a json block, use its content.
                       if (match && match[1]) {
                         parsableText = match[1];
+                      } else {
+                         // If no block found, try to parse the whole string directly
+                         parsableText = responseText;
                       }
                       
                       const parsedResponse = JSON.parse(parsableText);
@@ -585,26 +588,27 @@ export default function ChatbotPage() {
         if (result.type && result.quiz) {
             setExerciseType(result.type);
             const quizContent = result.quiz as any;
-
-            // Normalize single-question types into an array
+            
             const questionsArray = Array.isArray(quizContent.questions) ? quizContent.questions : [quizContent];
 
             setExercise({ questions: questionsArray });
-
-            // Initialize answer states based on type for the first question
-            if (result.type === 'createFillInTheBlankQuiz') {
-               setFillInTheBlankAnswers(Array(questionsArray.length).fill(''));
-            } else if (result.type === 'createMatchingQuiz') {
-                const firstQuestion = questionsArray[0] as MatchingQuestion;
-                if (firstQuestion && firstQuestion.columnA) {
-                    setMatchingAnswers(Array(firstQuestion.columnA.length).fill(''));
-                    setShuffledOptions([...firstQuestion.columnB].sort(() => Math.random() - 0.5));
-                }
-            } else if (result.type === 'createSortingQuiz') {
-                const firstQuestion = questionsArray[0] as SortingQuestion;
-                if (firstQuestion && firstQuestion.items) {
-                    setSortingAnswers([]);
-                    setShuffledOptions([...firstQuestion.items].sort(() => Math.random() - 0.5));
+            
+            if (questionsArray.length > 0) {
+                const firstQuestion = questionsArray[0];
+                if (result.type === 'createFillInTheBlankQuiz') {
+                   setFillInTheBlankAnswers(Array(questionsArray.length).fill(''));
+                } else if (result.type === 'createMatchingQuiz') {
+                    const question = firstQuestion as MatchingQuestion;
+                    if (question && question.columnB) {
+                        setMatchingAnswers(Array(question.columnA.length).fill(''));
+                        setShuffledOptions([...question.columnB].sort(() => Math.random() - 0.5));
+                    }
+                } else if (result.type === 'createSortingQuiz') {
+                    const question = firstQuestion as SortingQuestion;
+                     if (question && question.items) {
+                        setSortingAnswers([]);
+                        setShuffledOptions([...question.items].sort(() => Math.random() - 0.5));
+                    }
                 }
             }
             
@@ -880,7 +884,7 @@ export default function ChatbotPage() {
 
     if (currentQuestionIndex >= questions.length) {
         const totalQuestions = questions.filter(q => q.hasOwnProperty('question') || q.hasOwnProperty('statement') || q.hasOwnProperty('title')).length;
-        const scoreableQuestions = questions.filter(q => q.hasOwnProperty('answer') || q.hasOwnProperty('isCorrect') || q.hasOwnProperty('correctAnswer') || q.hasOwnProperty('columnA')).length;
+        const scoreableQuestions = questions.filter(q => q.hasOwnProperty('answer') || q.hasOwnProperty('isCorrect') || q.hasOwnProperty('correctAnswer') || q.hasOwnProperty('columnA') || q.hasOwnProperty('items')).length;
         
         return (
             <div className="text-center space-y-4 p-6">
@@ -918,7 +922,7 @@ export default function ChatbotPage() {
                                 onClick={() => handleMultipleChoiceAnswer(option)}
                                 disabled={!!feedback}
                             >
-                                <div dangerouslySetInnerHTML={renderHtml(option)} />
+                                <div className="text-left w-full" dangerouslySetInnerHTML={renderHtml(option)} />
                             </Button>
                         )
                     })}
@@ -1073,7 +1077,9 @@ export default function ChatbotPage() {
             return (
                  <div className="p-6">
                     <Card>
-                        <CardHeader><CardTitle>{match.title}</CardTitle></CardHeader>
+                        <CardHeader>
+                            <CardTitle dangerouslySetInnerHTML={renderHtml(match.title)} />
+                        </CardHeader>
                         <CardContent className="space-y-4">
                             {match.columnA.map((itemA, index) => {
                                 const feedbackDetail = feedback?.details?.find((d: any) => d.itemA === itemA);
@@ -1083,9 +1089,9 @@ export default function ChatbotPage() {
                                 }
                                 
                                 return (
-                                    <div key={index} className="grid grid-cols-3 items-center gap-4">
-                                        <div className="col-span-1 font-medium">{itemA}</div>
-                                        <div className="col-span-2">
+                                    <div key={index} className="grid grid-cols-2 md:grid-cols-3 items-center gap-4">
+                                        <div className="col-span-1 font-medium" dangerouslySetInnerHTML={renderHtml(itemA)} />
+                                        <div className="col-span-1 md:col-span-2">
                                             <Select
                                                 value={matchingAnswers[index] || ''}
                                                 onValueChange={(value) => {
@@ -1100,12 +1106,16 @@ export default function ChatbotPage() {
                                                 </SelectTrigger>
                                                 <SelectContent>
                                                     {shuffledOptions.map((itemB, bIndex) => (
-                                                        <SelectItem key={bIndex} value={itemB}>{itemB}</SelectItem>
+                                                        <SelectItem key={bIndex} value={itemB}>
+                                                            <div dangerouslySetInnerHTML={renderHtml(itemB)} />
+                                                        </SelectItem>
                                                     ))}
                                                 </SelectContent>
                                             </Select>
                                             {feedbackDetail && !feedbackDetail.isCorrect && (
-                                                <p className="text-xs text-green-600 mt-1">Đáp án đúng: {feedbackDetail.correctB}</p>
+                                                <div className="text-xs text-green-600 mt-1">
+                                                    Đáp án đúng: <span dangerouslySetInnerHTML={{ __html: renderHtml(feedbackDetail.correctB).__html }} />
+                                                </div>
                                             )}
                                         </div>
                                     </div>
@@ -1138,7 +1148,9 @@ export default function ChatbotPage() {
             return (
                  <div className="p-6">
                     <Card>
-                        <CardHeader><CardTitle>{sort.title}</CardTitle></CardHeader>
+                        <CardHeader>
+                            <CardTitle dangerouslySetInnerHTML={renderHtml(sort.title)} />
+                        </CardHeader>
                         <CardContent>
                             <div className="space-y-4">
                                 <div>
@@ -1146,7 +1158,7 @@ export default function ChatbotPage() {
                                     <div className="p-4 border-2 border-dashed rounded-lg min-h-[100px] space-y-2">
                                         {sortingAnswers.map((item, index) => (
                                             <div key={index} className={`flex items-center justify-between p-2 rounded-md ${feedback ? (item === sort.items[index] ? 'bg-green-100' : 'bg-red-100') : 'bg-muted'}`}>
-                                                <span>{index + 1}. {item}</span>
+                                                <span dangerouslySetInnerHTML={renderHtml(`${index + 1}. ${item}`)} />
                                             </div>
                                         ))}
                                         {!feedback && sortingAnswers.length > 0 && (
@@ -1162,7 +1174,7 @@ export default function ChatbotPage() {
                                         <div className="flex flex-wrap gap-2">
                                             {availableItems.map((item, index) => (
                                                 <Button key={index} variant="outline" onClick={() => setSortingAnswers(prev => [...prev, item])}>
-                                                    {item}
+                                                    <div dangerouslySetInnerHTML={renderHtml(item)} />
                                                 </Button>
                                             ))}
                                         </div>
@@ -1185,7 +1197,7 @@ export default function ChatbotPage() {
                                           <CardHeader><CardTitle className="text-base">Thứ tự đúng</CardTitle></CardHeader>
                                           <CardContent>
                                               <ol className="list-decimal list-inside space-y-1">
-                                                  {sort.items.map((item, index) => <li key={index}>{item}</li>)}
+                                                  {sort.items.map((item, index) => <li key={index} dangerouslySetInnerHTML={renderHtml(item)} />)}
                                               </ol>
                                           </CardContent>
                                       </Card>
