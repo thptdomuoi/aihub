@@ -271,16 +271,15 @@ export async function createExercise(options: CreateExerciseOptions) {
         }
 
         // Standardize the response to always be in the { questions: [...] } format.
-        // Handles cases where AI returns a single object for numQuestions=1, or an array for numQuestions>1.
         if (call.name === 'createMatchingQuiz' || call.name === 'createSortingQuiz') {
-             if (Array.isArray(quizData)) {
-                // AI returned an array of questions directly.
+            if (Array.isArray(quizData)) {
+                // AI returned an array of questions directly. e.g., [ { title: ...}, {title: ...} ]
                 return { type: call.name, quiz: { questions: quizData } };
             } else if (quizData.questions && Array.isArray(quizData.questions)) {
                 // AI returned the standard { questions: [...] } object.
                 return { type: call.name, quiz: quizData };
             } else {
-                 // AI returned a single question object.
+                 // AI returned a single question object. e.g., { title: ... }
                 return { type: call.name, quiz: { questions: [quizData] } };
             }
         }

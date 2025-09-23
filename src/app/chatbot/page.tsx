@@ -220,7 +220,7 @@ export default function ChatbotPage() {
         appRef.current = initializeApp(firebaseConfig);
       }
       const ai = getAI(appRef.current, { backend: new GoogleAIBackend() });
-      const model = getGenerativeModel(ai, { model: 'gemini-2.5-flash-lite' });
+      const model = getGenerativeModel(ai, { model: 'gemini-1.5-flash' });
       modelRef.current = model;
       
       setStatus({ type: 'success', message: 'Mô hình AI đã sẵn sàng. Hãy bắt đầu cuộc trò chuyện hoặc tạo bài tập!' });
